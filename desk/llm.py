@@ -1,0 +1,41 @@
+"""Thin wrapper around the OpenAI Chat Completions API."""
+from dataclasses import dataclass
+
+from openai import OpenAI
+
+from .config import Settings
+
+SYSTEM_PROMPT = (
+    "You are Desk, the customer-operations assistant for Meridian Supply Co., "
+    "a B2B distributor of industrial supplies. You help with orders, products "
+    "and company policy. Be concise and professional."
+)
+
+
+@dataclass(frozen=True)
+class LLMReply:
+    text: str
+    input_tokens: int
+    output_tokens: int
+
+
+def make_client(settings: Settings) -> OpenAI:
+    # max_retries=0: we own retry logic (see DECISIONS.md D3)
+    return OpenAI(api_key=settings.api_key, base_url=settings.base_url, timeout=settings.timeout_s, max_retries=0)
+
+
+def ask(client: OpenAI, model: str, question: str) -> LLMReply:
+    resp = client.chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": question},
+        ],
+    )
+    text = resp.choices[0].message.content or ""
+    usage = resp.usage
+    return LLMReply(
+        text=text,
+        input_tokens=usage.prompt_tokens if usage else 0,
+        output_tokens=usage.completion_tokens if usage else 0,
+    )
