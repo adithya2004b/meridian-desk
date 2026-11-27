@@ -1,5 +1,7 @@
 """Thin wrapper around the OpenAI Chat Completions API."""
+import time
 from dataclasses import dataclass
+from tracemalloc import start
 
 from openai import OpenAI
 
@@ -17,6 +19,8 @@ class LLMReply:
     text: str
     input_tokens: int
     output_tokens: int
+    reasoning_tokens: int      
+    latency_s: float           
 
 
 def make_client(settings: Settings) -> OpenAI:
@@ -25,6 +29,7 @@ def make_client(settings: Settings) -> OpenAI:
 
 
 def ask(client: OpenAI, model: str, question: str) -> LLMReply:
+    start = time.perf_counter()
     resp = client.chat.completions.create(
         model=model,
         messages=[
@@ -32,10 +37,14 @@ def ask(client: OpenAI, model: str, question: str) -> LLMReply:
             {"role": "user", "content": question},
         ],
     )
+    latency_s = time.perf_counter() - start
     text = resp.choices[0].message.content or ""
     usage = resp.usage
+    details = getattr(usage, "completion_tokens_details", None)
     return LLMReply(
         text=text,
         input_tokens=usage.prompt_tokens if usage else 0,
         output_tokens=usage.completion_tokens if usage else 0,
+        reasoning_tokens=(getattr(details, "reasoning_tokens", 0) or 0),
+        latency_s=latency_s,
     )

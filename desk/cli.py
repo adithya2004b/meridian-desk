@@ -3,6 +3,7 @@ import argparse
 import sys
 
 from .config import ConfigError, load_settings
+from .usage import estimate_cost_usd, format_footer 
 from .llm import ask, make_client
 
 
@@ -21,8 +22,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "ask":
         reply = ask(make_client(settings), settings.model, args.question)
+        cost = estimate_cost_usd(
+            reply.input_tokens, reply.output_tokens,
+            settings.price_in_per_1m, settings.price_out_per_1m,
+        )
         print(reply.text)
-        print(f"\n[in={reply.input_tokens} out={reply.output_tokens} tokens]")  # full footer in M2
+        print(format_footer(reply, cost))
         return 0
     return 1
 

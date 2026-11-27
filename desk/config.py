@@ -15,7 +15,19 @@ class Settings:
     model: str
     timeout_s: float
     base_url: str | None
+    price_in_per_1m: float | None      
+    price_out_per_1m: float | None     
 
+def _optional_float(name: str) -> float | None:
+    value = os.getenv(name)
+
+    if value is None or value.strip() == "":
+        return None
+
+    try:
+        return float(value)
+    except ValueError as exc:
+        raise ConfigError(f"{name} must be a number") from exc
 
 def load_settings() -> Settings:
     load_dotenv()  # reads .env if present; real env vars take precedence
@@ -29,4 +41,5 @@ def load_settings() -> Settings:
         timeout_s = float(os.getenv("DESK_TIMEOUT_S", "30"))
     except ValueError as exc:
         raise ConfigError("DESK_TIMEOUT_S must be a number") from exc
-    return Settings(api_key=api_key, model=model, timeout_s=timeout_s, base_url=os.getenv("OPENAI_BASE_URL") or None)
+    return Settings(api_key=api_key, model=model, timeout_s=timeout_s, base_url=os.getenv("OPENAI_BASE_URL") or None, price_in_per_1m=_optional_float("DESK_PRICE_IN_PER_1M"),
+        price_out_per_1m=_optional_float("DESK_PRICE_OUT_PER_1M"))
