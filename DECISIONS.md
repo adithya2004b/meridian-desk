@@ -9,7 +9,7 @@ Responses API can store conversation state server-side, which would hide history
 ## D3 — SDK retries disabled (max_retries=0) (Ch1)
 We implement our own retry/backoff. Leaving the SDK's on would multiply attempts and make our logs inaccurate.
 
-## D3 — Cost estimate prices (Ch1)
+## D4 — Cost estimate prices (Ch1)
 GPT-6.2 Sol, Azure APAC Data Zone: $2.40 / 1M input, $12.00 / 1M output,
 $0.12 / 1M cached input (as of 2026-11-28, from team).
 Estimate ignores caching → it is an upper bound. Caching handled in Ch9.
