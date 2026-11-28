@@ -22,12 +22,20 @@ def failure_hint(err: Exception) -> str:
             return hint
     return "try again later"
 
+def temperature_arg(value: str) -> float:
+    t = float(value)          # non-numbers → argparse prints a clean error
+    if not 0.0 <= t <= 2.0:
+        raise argparse.ArgumentTypeError("temperature must be between 0 and 2")
+    return t
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="desk", description="Meridian Supply Co. assistant")
     sub = parser.add_subparsers(dest="command", required=True)
     p_ask = sub.add_parser("ask", help="Ask Desk a single question")
     p_ask.add_argument("question")
+    p_ask.add_argument("--model", help="override DESK_MODEL for this call")
+    p_ask.add_argument("--temperature", type=temperature_arg, help="0 = most predictable, up to 2 = most random")
     args = parser.parse_args(argv)
 
     try:
@@ -38,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "ask":
         try:
-            reply = ask(make_client(settings), settings.model, args.question)
+            reply = ask(make_client(settings), args.model or settings.model, args.question, temperature=args.temperature)
         except LLMCallFailed as exc:
             print(f"error: {exc}. Hint: {failure_hint(exc.last_error)}.", file=sys.stderr)
             return 3

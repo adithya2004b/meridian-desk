@@ -42,17 +42,20 @@ def make_client(settings: Settings) -> OpenAI:
     )
 
 
-def ask(client: OpenAI, model: str, question: str) -> LLMReply:
+def ask(
+    client: OpenAI, model: str, question: str, *, temperature: float | None = None
+) -> LLMReply:
+    params: dict = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": question},
+        ],
+    }
+    if temperature is not None:
+        params["temperature"] = temperature   # omitted → provider default
     start = time.perf_counter()
-    resp, attempts = call_with_retries(
-        lambda: client.chat.completions.create(
-            model=model,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": question},
-            ],
-        )
-    )
+    resp, attempts = call_with_retries(lambda: client.chat.completions.create(**params))
     latency_s = time.perf_counter() - start
     text = resp.choices[0].message.content or ""
     usage = resp.usage

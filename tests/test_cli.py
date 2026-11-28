@@ -1,9 +1,17 @@
 import openai
 import pytest
-
+import argparse
 from desk import cli, config
 
-
+@pytest.mark.parametrize("value, ok", [("0", True), ("1.5", True), ("2", True),
+                                       ("-0.1", False), ("2.1", False)])
+def test_temperature_range(value, ok):
+    if ok:
+        assert cli.temperature_arg(value) == float(value)
+    else:
+        with pytest.raises(argparse.ArgumentTypeError):
+            cli.temperature_arg(value)
+            
 def test_config_error_exits_with_code_2(monkeypatch, capsys):
     monkeypatch.setattr(config, "load_dotenv", lambda *a, **k: False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
