@@ -7,3 +7,4 @@ outbox/
 sessions/
 *.egg-info/
 *.swp
+seed/answer_key.json
