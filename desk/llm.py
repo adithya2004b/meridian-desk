@@ -2,9 +2,8 @@
 import time
 from dataclasses import dataclass
 from tracemalloc import start
-
+from .retry import call_with_retries
 from openai import OpenAI
-
 from .config import Settings
 
 SYSTEM_PROMPT = (
@@ -20,7 +19,8 @@ class LLMReply:
     input_tokens: int
     output_tokens: int
     reasoning_tokens: int      
-    latency_s: float           
+    latency_s: float   
+    attempts: int        
 
 
 def make_client(settings: Settings) -> OpenAI:
@@ -30,12 +30,14 @@ def make_client(settings: Settings) -> OpenAI:
 
 def ask(client: OpenAI, model: str, question: str) -> LLMReply:
     start = time.perf_counter()
-    resp = client.chat.completions.create(
-        model=model,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": question},
-        ],
+    resp, attempts = call_with_retries(
+        lambda: client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": question},
+            ],
+        )
     )
     latency_s = time.perf_counter() - start
     text = resp.choices[0].message.content or ""
@@ -47,4 +49,5 @@ def ask(client: OpenAI, model: str, question: str) -> LLMReply:
         output_tokens=usage.completion_tokens if usage else 0,
         reasoning_tokens=(getattr(details, "reasoning_tokens", 0) or 0),
         latency_s=latency_s,
+        attempts=attempts,
     )

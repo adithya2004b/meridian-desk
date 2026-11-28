@@ -16,7 +16,9 @@ def estimate_cost_usd(
 def format_footer(reply: LLMReply, cost_usd: float | None) -> str:
     cost = f"${cost_usd:.6f}" if cost_usd is not None else "n/a (set DESK_PRICE_*_PER_1M)"
     reasoning = f" (incl. {reply.reasoning_tokens} reasoning)" if reply.reasoning_tokens else ""
+    retries = f" | attempts={reply.attempts}" if reply.attempts > 1 else ""
     return (
         f"[in={reply.input_tokens} out={reply.output_tokens}{reasoning} tokens"
-        f" | {reply.latency_s:.2f}s | est. cost {cost}]"
+        f" | {reply.latency_s:.2f}s | est. cost {cost}{retries}]"
     )
+    
