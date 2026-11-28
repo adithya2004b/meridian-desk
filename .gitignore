@@ -5,3 +5,4 @@ __pycache__/
 *.db
 outbox/
 sessions/
+*.egg-info/
