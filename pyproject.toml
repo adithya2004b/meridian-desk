@@ -13,3 +13,9 @@ desk = "desk.cli:main"     # makes the `desk` command call desk/cli.py → main(
 
 [tool.setuptools]
 packages = ["desk"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]       # test-only; not installed for normal users
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
