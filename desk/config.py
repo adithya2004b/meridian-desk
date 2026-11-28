@@ -1,10 +1,10 @@
 """Settings loaded from environment variables (and .env)."""
 import os
 from dataclasses import dataclass
-
+import re
 from dotenv import load_dotenv
 
-
+_SIM_PATTERN = re.compile(r"(429|500|timeout)(:\d+)?")
 class ConfigError(Exception):
     """Raised when required configuration is missing or invalid."""
 
@@ -16,7 +16,8 @@ class Settings:
     timeout_s: float
     base_url: str | None
     price_in_per_1m: float | None      
-    price_out_per_1m: float | None     
+    price_out_per_1m: float | None  
+    simulate_failure: str | None   
 
 def _optional_float(name: str) -> float | None:
     value = os.getenv(name)
@@ -41,5 +42,8 @@ def load_settings() -> Settings:
         timeout_s = float(os.getenv("DESK_TIMEOUT_S", "30"))
     except ValueError as exc:
         raise ConfigError("DESK_TIMEOUT_S must be a number") from exc
+    simulate_failure = os.getenv("DESK_SIMULATE_FAILURE") or None
+    if simulate_failure and not _SIM_PATTERN.fullmatch(simulate_failure):
+        raise ConfigError("DESK_SIMULATE_FAILURE must be like 429, 429:2, 500 or timeout")
     return Settings(api_key=api_key, model=model, timeout_s=timeout_s, base_url=os.getenv("OPENAI_BASE_URL") or None, price_in_per_1m=_optional_float("DESK_PRICE_IN_PER_1M"),
-        price_out_per_1m=_optional_float("DESK_PRICE_OUT_PER_1M"))
+        price_out_per_1m=_optional_float("DESK_PRICE_OUT_PER_1M"), simulate_failure=simulate_failure)

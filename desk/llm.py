@@ -1,9 +1,11 @@
 """Thin wrapper around the OpenAI Chat Completions API."""
+import sys                                          
+from openai import DefaultHttpxClient, OpenAI       
+from .faults import FaultInjectingTransport, parse_spec
 import time
 from dataclasses import dataclass
 from tracemalloc import start
 from .retry import call_with_retries
-from openai import OpenAI
 from .config import Settings
 
 SYSTEM_PROMPT = (
@@ -24,8 +26,20 @@ class LLMReply:
 
 
 def make_client(settings: Settings) -> OpenAI:
+    http_client = None                               # None → SDK's normal client
+    if settings.simulate_failure:
+        kind, failures = parse_spec(settings.simulate_failure)
+        # DefaultHttpxClient keeps the SDK's defaults (limits, redirects); we only swap transport
+        http_client = DefaultHttpxClient(transport=FaultInjectingTransport(kind, failures))
+        print(f"[fault injection ACTIVE: {settings.simulate_failure}]", file=sys.stderr)
     # max_retries=0: we own retry logic (see DECISIONS.md D3)
-    return OpenAI(api_key=settings.api_key, base_url=settings.base_url, timeout=settings.timeout_s, max_retries=0)
+    return OpenAI(
+        api_key=settings.api_key,
+        base_url=settings.base_url,
+        timeout=settings.timeout_s,
+        max_retries=0,
+        http_client=http_client,
+    )
 
 
 def ask(client: OpenAI, model: str, question: str) -> LLMReply:
