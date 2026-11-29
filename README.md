@@ -25,6 +25,29 @@ cp .env.example .env        # then fill in your values
 
 Shell variables override `.env`.
 
+## Seed data
+
+Synthetic data for Meridian Supply Co., used by every challenge from Ch02 onward.
+
+| Path | What | In git? |
+|---|---|---|
+| `data/catalog.csv` | 200 products (SKU, name, category, price ₹, stock, hazardous, specs JSON) | yes |
+| `data/orders.db` | SQLite: 500 orders, line items, customers, planted pricing mismatches | **no**, regenerate |
+| `data/policies/` | 12 policy documents (tables, effective dates, one planted contradiction) | yes |
+| `data/emails/` | 30 customer emails (some messy / multi-intent) | yes |
+| `seed/answer_key.json` | where the 10 pricing mismatches are (for Ch12) | **no**, regenerate |
+
+After a fresh clone, rebuild and verify:
+
+```bash
+python seed/build_catalog.py     # data/catalog.csv (deterministic, seed 42)
+python seed/build_orders.py      # data/orders.db + seed/answer_key.json (seed 7)
+python seed/validate_seed.py     # must print 26/26 checks passed
+```
+
+The answer key and `seed/*_TRAPS.md` live outside `data/` on purpose: Desk's tools
+read `data/`, and must never see the answers they are evaluated against.
+
 ## Usage
 ```bash
 desk ask "What does Meridian sell?"
