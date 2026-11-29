@@ -42,21 +42,17 @@ def make_client(settings: Settings) -> OpenAI:
     )
 
 
-def ask(
-    client: OpenAI, model: str, question: str, *, temperature: float | None = None
+def complete(
+    client: OpenAI, model: str, messages: list[dict], *, temperature: float | None = None
 ) -> LLMReply:
-    params: dict = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": question},
-        ],
-    }
+    """One API call with an arbitrary message list. Used by ask and chat."""
+    params: dict = {"model": model, "messages": messages}
     if temperature is not None:
-        params["temperature"] = temperature   # omitted → provider default
+        params["temperature"] = temperature
     start = time.perf_counter()
     resp, attempts = call_with_retries(lambda: client.chat.completions.create(**params))
     latency_s = time.perf_counter() - start
+
     text = resp.choices[0].message.content or ""
     usage = resp.usage
     details = getattr(usage, "completion_tokens_details", None)
@@ -68,3 +64,14 @@ def ask(
         latency_s=latency_s,
         attempts=attempts,
     )
+
+
+def ask(
+    client: OpenAI, model: str, question: str, *, temperature: float | None = None
+) -> LLMReply:
+    """Single stateless question (Challenge 1 behaviour, unchanged)."""
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": question},
+    ]
+    return complete(client, model, messages, temperature=temperature)

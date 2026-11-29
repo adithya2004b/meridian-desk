@@ -5,7 +5,9 @@ import argparse
 import sys
 from .config import ConfigError, load_settings
 from .usage import estimate_cost_usd, format_footer 
-from .llm import ask, make_client
+from .llm import SYSTEM_PROMPT, ask, complete, make_client
+from .conversation import Conversation
+
 # Order matters: APITimeoutError is a SUBCLASS of APIConnectionError,
 # so it must be checked first or timeouts would get the connection hint.
 FAILURE_HINTS: list[tuple[type[Exception], str]] = [
@@ -28,6 +30,38 @@ def temperature_arg(value: str) -> float:
         raise argparse.ArgumentTypeError("temperature must be between 0 and 2")
     return t
 
+def run_chat(settings, model: str) -> int:
+    client = make_client(settings)
+    convo = Conversation(system_prompt=SYSTEM_PROMPT)
+    print("Desk chat. Type /quit to exit.\n")
+    while True:
+        try:
+            text = input("you> ").strip()
+        except (EOFError, KeyboardInterrupt):     # Ctrl-D / Ctrl-C
+            print()
+            return 0
+        if not text:
+            continue
+        if text == "/quit":
+            return 0
+
+        convo.add_user(text)
+        try:
+            reply = complete(client, model, convo.messages())
+        except LLMCallFailed as exc:
+            convo.discard_last_user()
+            print(f"error: {exc}. Hint: {failure_hint(exc.last_error)}.", file=sys.stderr)
+            continue
+        except openai.APIError as exc:
+            convo.discard_last_user()
+            print(f"error: request rejected: {describe(exc)}", file=sys.stderr)
+            continue
+
+        convo.add_assistant(reply.text)
+        cost = estimate_cost_usd(reply.input_tokens, reply.output_tokens,
+                                 settings.price_in_per_1m, settings.price_out_per_1m)
+        print(f"desk> {reply.text}\n{format_footer(reply, cost)}\n")
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="desk", description="Meridian Supply Co. assistant")
@@ -36,6 +70,8 @@ def main(argv: list[str] | None = None) -> int:
     p_ask.add_argument("question")
     p_ask.add_argument("--model", help="override DESK_MODEL for this call")
     p_ask.add_argument("--temperature", type=temperature_arg, help="0 = most predictable, up to 2 = most random")
+    p_chat = sub.add_parser("chat", help="Interactive conversation (type /quit to exit)")
+    p_chat.add_argument("--model", help="override DESK_MODEL for this session")
     args = parser.parse_args(argv)
 
     try:
@@ -61,7 +97,14 @@ def main(argv: list[str] | None = None) -> int:
         print(reply.text)
         print(format_footer(reply, cost))
         return 0
+    if args.command == "chat":
+        return run_chat(settings, args.model or settings.model)
+
     return 1
+
+    
+
+
 
 
 if __name__ == "__main__":
