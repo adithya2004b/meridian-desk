@@ -212,3 +212,13 @@ After Ctrl-C and restart, "What is my name?" → "I don't know your name yet", i
 - Azure returns usage when `stream_options={"include_usage": True}`.
 - Retries only before the first token; a mid-stream retry would duplicate output.
 
+### M3: system prompt
+**Tried**: same 3 questions (policy, stock, general) before and after the new prompt.
+**Happened**: both versions refused policy/stock; general question answered both times.
+Before, the stock answer invented an "ordering portal" and "sales rep"; after, it pointed to Customer Operations.
+Input tokens 58 → 243 per request. One outlier latency of 10.98s.
+**Learned**
+- Hallucination includes invented processes and contacts, not just facts.
+- Measure both sides: no invention AND no over-refusal.
+- The "say it's general knowledge" rule was not followed. Rules must be checked, not assumed.
+- System prompt cost is paid on every request (+185 tokens ≈ $0.00044).
