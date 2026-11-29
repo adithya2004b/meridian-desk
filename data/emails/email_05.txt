@@ -1,0 +1,14 @@
+From: Arun Pillai <orders@ganga.example>
+To: orders@meridiansupply.example
+Date: 2026-11-28
+Subject: Return request - order MS-10277
+
+Dear Meridian,
+
+From order MS-10277 (delivered 4 November) we would like to return the 19 stainless gate valves, 2 inch. We opened the boxes to check them but the project they were for has been cancelled. They have not been installed and everything is complete.
+
+Please send us an RMA number and tell us how much we will get back.
+
+Best regards,
+Arun Pillai
+Ganga Auto Components

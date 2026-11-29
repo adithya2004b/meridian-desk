@@ -1,0 +1,17 @@
+From: Priya Nair <orders@kaveri.example>
+To: orders@meridiansupply.example
+Date: 2026-11-24
+Subject: New order - fasteners and bearings
+
+Hello,
+
+Please book the following for Kaveri Engineering Works:
+
+- MS-FST-0220  x 20 packs
+- MS-BRG-0180  x 100
+
+We need these delivered by 5 December. Usual delivery address.
+
+Thanks,
+Priya Nair
+Purchasing, Kaveri Engineering Works

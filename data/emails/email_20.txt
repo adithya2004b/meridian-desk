@@ -1,0 +1,13 @@
+From: Neha Gupta <orders@lotus.example>
+To: orders@meridiansupply.example
+Date: 2026-11-07
+Subject: Wrong items received - MS-10294
+
+Hello,
+
+On order MS-10294 we ordered the professional torque wrenches but the boxes contain socket sets. We need the torque wrenches urgently, and please arrange collection of the socket sets.
+
+The rest of the order was fine.
+
+Neha Gupta
+Lotus Packaging

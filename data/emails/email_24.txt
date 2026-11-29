@@ -1,0 +1,12 @@
+From: Dr. Anjali Sinha <orders@summit.example>
+To: orders@meridiansupply.example
+Date: 2026-11-24
+Subject: SDS request and order
+
+Hello,
+
+Before we order, please send the Safety Data Sheet for your thread sealant. If it meets our site requirements we will take 10 of the 5 L cans.
+
+Regards,
+Dr. Anjali Sinha
+Utilities, Summit Pharma Utilities

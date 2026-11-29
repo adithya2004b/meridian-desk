@@ -1,0 +1,11 @@
+From: Suresh Babu <orders@rapid.example>
+To: orders@meridiansupply.example
+Date: 2026-11-24
+Subject: Overcharged on MS-10380
+
+Hello,
+
+On order MS-10380 we were charged Rs 1,950 per brass ball valve, but your catalog price is 1,875. That is an overcharge on 25 valves. Please refund the difference.
+
+Suresh Babu
+Accounts, Rapid Rail Maintenance
