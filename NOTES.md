@@ -222,3 +222,31 @@ Input tokens 58 → 243 per request. One outlier latency of 10.98s.
 - Measure both sides: no invention AND no over-refusal.
 - The "say it's general knowledge" rule was not followed. Rules must be checked, not assumed.
 - System prompt cost is paid on every request (+185 tokens ≈ $0.00044).
+
+### M4: /reset, /save, /load
+**Tried**: save → quit → load → follow-up; tampered sessions/bad.json; path traversal; reset.
+**Happened**
+- Loaded session answered "Adithya / MS-10422" correctly (in=322 vs 249 fresh).
+- bad.json rejected: "'turns' must be a list of complete user/assistant pairs".
+- First traversal attempt was typed as "you> /save ../../evil" → not a command → sent to
+  the model, which improvised "I can't run /save" (356 tokens wasted).
+```bash
+- you> /save ../../evil
+error: session name must be 1-64 letters, digits, '-' or '_'
+
+you> My favourite carrier is SwiftFreight.
+desk> Got it—SwiftFreight is your favourite carrier.
+[in=268 out=14 tokens | 2.29s | first token 2.08s | est. cost $0.000811]
+
+you> /reset
+(history cleared)
+
+you> What is my favourite carrier?
+desk> attempt 1/3 failed: APIConnectionError; retrying in 0.9s
+You haven’t told me your favourite carrier yet. Which one do you prefer?
+[in=239 out=19 tokens | 13.10s | first token 12.90s | est. cost $0.000802 | attempts=2]
+```
+**Learned**
+- Only exact commands are handled by code; everything else goes to the LLM, which
+  will happily pretend. Deterministic vs LLM boundary.
+- Validate loaded files and user-supplied names (allow-list), never trust them.

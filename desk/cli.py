@@ -7,9 +7,13 @@ from .config import ConfigError, load_settings
 from .usage import estimate_cost_usd, format_footer 
 from .llm import SYSTEM_PROMPT, ask, complete, make_client, stream_complete
 from .conversation import Conversation
+from .sessions import SessionError, load_session, save_session
 
 # Order matters: APITimeoutError is a SUBCLASS of APIConnectionError,
 # so it must be checked first or timeouts would get the connection hint.
+
+HELP = "commands: /reset  /save <name>  /load <name>  /quit"
+
 FAILURE_HINTS: list[tuple[type[Exception], str]] = [
     (openai.APITimeoutError, "the request timed out; try again or raise DESK_TIMEOUT_S"),
     (openai.APIConnectionError, "could not reach the server; check your network and OPENAI_BASE_URL"),
@@ -33,27 +37,56 @@ def temperature_arg(value: str) -> float:
 def run_chat(settings, model: str) -> int:
     client = make_client(settings)
     convo = Conversation(system_prompt=SYSTEM_PROMPT)
-    print("Desk chat. Type /quit to exit.\n")
+    print(f"Desk chat. {HELP}\n")
+
     while True:
         try:
             text = input("you> ").strip()
-        except (EOFError, KeyboardInterrupt):     # Ctrl-D / Ctrl-C
+        except (EOFError, KeyboardInterrupt):
             print()
             return 0
+
         if not text:
             continue
-        if text == "/quit":
-            return 0
+
+        if text.startswith("/"):
+            cmd, _, arg = text.partition(" ")
+            arg = arg.strip()
+
+            if cmd == "/quit":
+                return 0
+
+            try:
+                if cmd == "/reset":
+                    convo.reset()
+                    print("(history cleared)\n")
+
+                elif cmd == "/save" and arg:
+                    path = save_session(convo, arg, model=model)
+                    print(f"(saved {len(convo.turns) // 2} exchanges to {path})\n")
+
+                elif cmd == "/load" and arg:
+                    convo = load_session(arg, system_prompt=SYSTEM_PROMPT)
+                    print(f"(loaded {len(convo.turns) // 2} exchanges from '{arg}')\n")
+
+                else:
+                    print(HELP + "\n")
+
+            except SessionError as exc:
+                print(f"error: {exc}\n", file=sys.stderr)
+
+            continue
 
         convo.add_user(text)
         print("desk> ", end="", flush=True)
+
         try:
             reply = stream_complete(
                 client, model, convo.messages(),
                 on_text=lambda piece: print(piece, end="", flush=True),
             )
         except LLMCallFailed as exc:
-            print()                                   # end the "desk> " line
+            print()
             convo.discard_last_user()
             print(f"error: {exc}. Hint: {failure_hint(exc.last_error)}.", file=sys.stderr)
             continue
@@ -64,8 +97,10 @@ def run_chat(settings, model: str) -> int:
             continue
 
         convo.add_assistant(reply.text)
-        cost = estimate_cost_usd(reply.input_tokens, reply.output_tokens,
-                                 settings.price_in_per_1m, settings.price_out_per_1m)
+        cost = estimate_cost_usd(
+            reply.input_tokens, reply.output_tokens,
+            settings.price_in_per_1m, settings.price_out_per_1m,
+        )
         print(f"\n{format_footer(reply, cost)}\n")
 
 
