@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from tracemalloc import start
 from .retry import call_with_retries
 from .config import Settings
+from collections.abc import Callable
 
 SYSTEM_PROMPT = (
     "You are Desk, the customer-operations assistant for Meridian Supply Co., "
@@ -22,7 +23,8 @@ class LLMReply:
     output_tokens: int
     reasoning_tokens: int      
     latency_s: float   
-    attempts: int        
+    attempts: int
+    ttft_s: float | None = None
 
 
 def make_client(settings: Settings) -> OpenAI:
@@ -63,6 +65,58 @@ def complete(
         reasoning_tokens=(getattr(details, "reasoning_tokens", 0) or 0),
         latency_s=latency_s,
         attempts=attempts,
+    )
+
+def stream_complete(
+    client: OpenAI,
+    model: str,
+    messages: list[dict],
+    on_text: Callable[[str], None],
+    *,
+    temperature: float | None = None,
+) -> LLMReply:
+    """Stream a reply, calling on_text for each piece as it arrives.
+
+    Retries only cover starting the stream. A failure mid-stream is raised, never
+    retried, because the user has already seen part of the answer.
+    """
+    params: dict = {
+        "model": model,
+        "messages": messages,
+        "stream": True,
+        "stream_options": {"include_usage": True},   # usage arrives in a final chunk
+    }
+    if temperature is not None:
+        params["temperature"] = temperature
+
+    start = time.perf_counter()
+    stream, attempts = call_with_retries(lambda: client.chat.completions.create(**params))
+
+    parts: list[str] = []
+    ttft_s: float | None = None
+    usage = None
+    for chunk in stream:
+        if chunk.usage is not None:
+            usage = chunk.usage
+        if not chunk.choices:            # usage-only or Azure content-filter chunk
+            continue
+        piece = chunk.choices[0].delta.content
+        if piece:
+            if ttft_s is None:
+                ttft_s = time.perf_counter() - start
+            parts.append(piece)
+            on_text(piece)
+    latency_s = time.perf_counter() - start
+
+    details = getattr(usage, "completion_tokens_details", None)
+    return LLMReply(
+        text="".join(parts),
+        input_tokens=usage.prompt_tokens if usage else 0,
+        output_tokens=usage.completion_tokens if usage else 0,
+        reasoning_tokens=(getattr(details, "reasoning_tokens", 0) or 0),
+        latency_s=latency_s,
+        attempts=attempts,
+        ttft_s=ttft_s,
     )
 
 

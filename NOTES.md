@@ -203,3 +203,12 @@ After Ctrl-C and restart, "What is my name?" → "I don't know your name yet", i
 - Memory is the `turns` list in the process's RAM. Process ends → memory gone.
 - `.env` was missing again (git-ignored, not backed up). Keep the key in a password manager.
 
+### M2: streaming
+**Tried**: BI-2 prompt (800-word guide) in `desk chat`.
+**Happened**: `[in=67 out=1016 tokens | 12.50s | first token 1.98s | est. cost $0.012353]`, text appeared piece by piece.
+**Learned**
+- Perceived wait ~19s → ~2s. Total time unchanged (~96 tokens/s): streaming fixes perceived latency, not real latency.
+- Measured TTFT 1.98s vs 1.8s estimated in Ch1.
+- Azure returns usage when `stream_options={"include_usage": True}`.
+- Retries only before the first token; a mid-stream retry would duplicate output.
+

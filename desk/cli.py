@@ -5,7 +5,7 @@ import argparse
 import sys
 from .config import ConfigError, load_settings
 from .usage import estimate_cost_usd, format_footer 
-from .llm import SYSTEM_PROMPT, ask, complete, make_client
+from .llm import SYSTEM_PROMPT, ask, complete, make_client, stream_complete
 from .conversation import Conversation
 
 # Order matters: APITimeoutError is a SUBCLASS of APIConnectionError,
@@ -46,13 +46,19 @@ def run_chat(settings, model: str) -> int:
             return 0
 
         convo.add_user(text)
+        print("desk> ", end="", flush=True)
         try:
-            reply = complete(client, model, convo.messages())
+            reply = stream_complete(
+                client, model, convo.messages(),
+                on_text=lambda piece: print(piece, end="", flush=True),
+            )
         except LLMCallFailed as exc:
+            print()                                   # end the "desk> " line
             convo.discard_last_user()
             print(f"error: {exc}. Hint: {failure_hint(exc.last_error)}.", file=sys.stderr)
             continue
         except openai.APIError as exc:
+            print()
             convo.discard_last_user()
             print(f"error: request rejected: {describe(exc)}", file=sys.stderr)
             continue
@@ -60,7 +66,7 @@ def run_chat(settings, model: str) -> int:
         convo.add_assistant(reply.text)
         cost = estimate_cost_usd(reply.input_tokens, reply.output_tokens,
                                  settings.price_in_per_1m, settings.price_out_per_1m)
-        print(f"desk> {reply.text}\n{format_footer(reply, cost)}\n")
+        print(f"\n{format_footer(reply, cost)}\n")
 
 
 def main(argv: list[str] | None = None) -> int:
