@@ -8,3 +8,6 @@ sessions/
 *.egg-info/
 *.swp
 seed/answer_key.json
+*.swp
+*.swo
+*.swm
