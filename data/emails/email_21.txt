@@ -1,0 +1,11 @@
+From: Ramesh Patil <orders@greenfield.example>
+To: orders@meridiansupply.example
+Date: 2026-11-28
+Subject: MS-10484 delayed - compensation?
+
+Hello,
+
+Your email says MS-10484 will now arrive on 4 December instead of 30 November. Are we entitled to any compensation for the delay?
+
+Ramesh Patil
+Greenfield Dairy Plant

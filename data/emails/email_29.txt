@@ -1,0 +1,12 @@
+From: Imran Qureshi <orders@satpura.example>
+To: orders@meridiansupply.example
+Date: 2026-11-28
+Subject: MS-10492 delivery
+
+Hello,
+
+Could you confirm the expected delivery date for MS-10492? We need to plan the unloading crew.
+
+Thank you,
+Imran Qureshi
+Satpura Mining Supplies

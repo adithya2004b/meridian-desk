@@ -1,0 +1,14 @@
+From: Lakshmi Rao <orders@sahyadri.example>
+To: orders@meridiansupply.example
+Date: 2026-11-27
+Subject: Leaking pump - warranty
+
+Dear Sir/Madam,
+
+One of the 1 HP gear pumps from order MS-10320 (delivered 4 November) has started leaking from the shaft seal after about three weeks of normal use. It is installed according to the manual and running within its rating.
+
+Please advise how to make a warranty claim. Photos attached.
+
+Regards,
+Lakshmi Rao
+Sahyadri Pumps & Motors

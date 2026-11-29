@@ -1,0 +1,11 @@
+From: Joseph Thomas <orders@metro.example>
+To: orders@meridiansupply.example
+Date: 2026-11-23
+Subject: Opening a credit account
+
+Hello,
+
+We currently pay in advance for every order. How do we apply for a credit account, and what payment terms would we get?
+
+Joseph Thomas
+Metro Facilities Management
