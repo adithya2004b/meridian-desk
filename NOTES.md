@@ -192,3 +192,14 @@ for i in 1 2 3; do desk ask "Meridian Supply Co. return window for opened items.
   Code can't rely on prose output.
 **Fixed by:** Ch03 (schemas + validation); Ch04 (RAG gives it the real policy)
 
+## Ch02 — Conversation
+
+### M1: memory = re-sending
+**Tried**: `desk chat` → "My name is Adithya" / "What is my name?" / "And what did I tell you first?"
+**Happened**: in=54 → 85 → 110. Correct answers to both follow-ups.
+After Ctrl-C and restart, "What is my name?" → "I don't know your name yet", in=53.
+**Learned**
+- Input(N) ≈ input(N−1) + output(N−1) + new message → total cost grows ~quadratically.
+- Memory is the `turns` list in the process's RAM. Process ends → memory gone.
+- `.env` was missing again (git-ignored, not backed up). Keep the key in a password manager.
+
