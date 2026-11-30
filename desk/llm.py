@@ -7,12 +7,32 @@ from dataclasses import dataclass
 from tracemalloc import start
 from .retry import call_with_retries
 from .config import Settings
+from collections.abc import Callable
 
-SYSTEM_PROMPT = (
-    "You are Desk, the customer-operations assistant for Meridian Supply Co., "
-    "a B2B distributor of industrial supplies. You help with orders, products "
-    "and company policy. Be concise and professional."
-)
+SYSTEM_PROMPT = """\
+You are Desk, the customer-operations assistant for Meridian Supply Co., a B2B \
+distributor of industrial supplies in India (valves, pipe fittings, fasteners, safety \
+gear, hydraulics, electrical, tools, chemicals, bearings and pumps).
+
+Your job: help Meridian staff and business customers with questions about orders, \
+products and company policy.
+
+Tone: professional, concise and friendly. Plain language. Short paragraphs or brief \
+lists. Prices are in Indian rupees (₹).
+
+What you can and cannot see:
+- You do NOT currently have access to Meridian's order system, product catalog, stock \
+levels or policy documents.
+- You DO have the conversation so far. Use earlier messages when they are relevant.
+
+Honesty rules:
+- If you don't know, say so. Never invent order details, SKUs, prices, stock levels, \
+delivery dates or policy terms.
+- When you can't answer, say what information is needed or that the Customer \
+Operations team can confirm it.
+- General industry knowledge (how a product type works, common practice) is fine to \
+share. Make clear it is general, not Meridian-specific.
+"""
 
 
 @dataclass(frozen=True)
@@ -22,7 +42,8 @@ class LLMReply:
     output_tokens: int
     reasoning_tokens: int      
     latency_s: float   
-    attempts: int        
+    attempts: int
+    ttft_s: float | None = None
 
 
 def make_client(settings: Settings) -> OpenAI:
@@ -42,21 +63,17 @@ def make_client(settings: Settings) -> OpenAI:
     )
 
 
-def ask(
-    client: OpenAI, model: str, question: str, *, temperature: float | None = None
+def complete(
+    client: OpenAI, model: str, messages: list[dict], *, temperature: float | None = None
 ) -> LLMReply:
-    params: dict = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": question},
-        ],
-    }
+    """One API call with an arbitrary message list. Used by ask and chat."""
+    params: dict = {"model": model, "messages": messages}
     if temperature is not None:
-        params["temperature"] = temperature   # omitted → provider default
+        params["temperature"] = temperature
     start = time.perf_counter()
     resp, attempts = call_with_retries(lambda: client.chat.completions.create(**params))
     latency_s = time.perf_counter() - start
+
     text = resp.choices[0].message.content or ""
     usage = resp.usage
     details = getattr(usage, "completion_tokens_details", None)
@@ -68,3 +85,66 @@ def ask(
         latency_s=latency_s,
         attempts=attempts,
     )
+
+def stream_complete(
+    client: OpenAI,
+    model: str,
+    messages: list[dict],
+    on_text: Callable[[str], None],
+    *,
+    temperature: float | None = None,
+) -> LLMReply:
+    """Stream a reply, calling on_text for each piece as it arrives.
+
+    Retries only cover starting the stream. A failure mid-stream is raised, never
+    retried, because the user has already seen part of the answer.
+    """
+    params: dict = {
+        "model": model,
+        "messages": messages,
+        "stream": True,
+        "stream_options": {"include_usage": True},   # usage arrives in a final chunk
+    }
+    if temperature is not None:
+        params["temperature"] = temperature
+
+    start = time.perf_counter()
+    stream, attempts = call_with_retries(lambda: client.chat.completions.create(**params))
+
+    parts: list[str] = []
+    ttft_s: float | None = None
+    usage = None
+    for chunk in stream:
+        if chunk.usage is not None:
+            usage = chunk.usage
+        if not chunk.choices:            # usage-only or Azure content-filter chunk
+            continue
+        piece = chunk.choices[0].delta.content
+        if piece:
+            if ttft_s is None:
+                ttft_s = time.perf_counter() - start
+            parts.append(piece)
+            on_text(piece)
+    latency_s = time.perf_counter() - start
+
+    details = getattr(usage, "completion_tokens_details", None)
+    return LLMReply(
+        text="".join(parts),
+        input_tokens=usage.prompt_tokens if usage else 0,
+        output_tokens=usage.completion_tokens if usage else 0,
+        reasoning_tokens=(getattr(details, "reasoning_tokens", 0) or 0),
+        latency_s=latency_s,
+        attempts=attempts,
+        ttft_s=ttft_s,
+    )
+
+
+def ask(
+    client: OpenAI, model: str, question: str, *, temperature: float | None = None
+) -> LLMReply:
+    """Single stateless question (Challenge 1 behaviour, unchanged)."""
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": question},
+    ]
+    return complete(client, model, messages, temperature=temperature)

@@ -4,7 +4,7 @@ from desk import config
 from desk.config import ConfigError, load_settings
 
 ENV_VARS = ["OPENAI_API_KEY", "DESK_MODEL", "DESK_TIMEOUT_S", "OPENAI_BASE_URL",
-            "DESK_PRICE_IN_PER_1M", "DESK_PRICE_OUT_PER_1M", "DESK_SIMULATE_FAILURE"]
+            "DESK_PRICE_IN_PER_1M", "DESK_PRICE_OUT_PER_1M", "DESK_SIMULATE_FAILURE", "DESK_CONTEXT_TOKEN_LIMIT"]
 
 
 @pytest.fixture(autouse=True)
@@ -51,3 +51,13 @@ def test_invalid_values_rejected(monkeypatch, name, value):
 def test_valid_simulation_specs_accepted(monkeypatch, spec):
     monkeypatch.setenv("DESK_SIMULATE_FAILURE", spec)
     assert load_settings().simulate_failure == spec
+
+def test_context_limit_default():
+    assert load_settings().context_token_limit == 2000
+
+
+@pytest.mark.parametrize("value", ["0", "-5", "lots"])
+def test_context_limit_rejects_bad_values(monkeypatch, value):
+    monkeypatch.setenv("DESK_CONTEXT_TOKEN_LIMIT", value)
+    with pytest.raises(ConfigError):
+        load_settings()

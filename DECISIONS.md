@@ -13,3 +13,14 @@ We implement our own retry/backoff. Leaving the SDK's on would multiply attempts
 GPT-6.2 Sol, Azure APAC Data Zone: $2.40 / 1M input, $12.00 / 1M output,
 $0.12 / 1M cached input (as of 2026-11-28, from team).
 Estimate ignores caching → it is an upper bound. Caching handled in Ch9.
+
+## D5 — Sessions store turns only (Ch02)
+Saved sessions contain user/assistant turns + metadata, not the system prompt.
+On load, the current SYSTEM_PROMPT is used so old sessions follow today's rules.
+Trade-off: a session saved under an old prompt may behave differently when resumed.
+
+## D6 — Sliding window by estimated tokens (Ch02)
+Estimate = len(text)//4 + 4 per message, checked against reported usage.
+tiktoken considered: exact for known OpenAI models, but adds a dependency and the
+gateway model's tokenizer isn't published. Window trims the request only;
+full history is kept for /save and future summarisation (Ch09).

@@ -192,3 +192,128 @@ for i in 1 2 3; do desk ask "Meridian Supply Co. return window for opened items.
   Code can't rely on prose output.
 **Fixed by:** Ch03 (schemas + validation); Ch04 (RAG gives it the real policy)
 
+## Ch02 — Conversation
+
+### M1: memory = re-sending
+**Tried**: `desk chat` → "My name is Adithya" / "What is my name?" / "And what did I tell you first?"
+**Happened**: in=54 → 85 → 110. Correct answers to both follow-ups.
+After Ctrl-C and restart, "What is my name?" → "I don't know your name yet", in=53.
+**Learned**
+- Input(N) ≈ input(N−1) + output(N−1) + new message → total cost grows ~quadratically.
+- Memory is the `turns` list in the process's RAM. Process ends → memory gone.
+- `.env` was missing again (git-ignored, not backed up). Keep the key in a password manager.
+
+### M2: streaming
+**Tried**: BI-2 prompt (800-word guide) in `desk chat`.
+**Happened**: `[in=67 out=1016 tokens | 12.50s | first token 1.98s | est. cost $0.012353]`, text appeared piece by piece.
+**Learned**
+- Perceived wait ~19s → ~2s. Total time unchanged (~96 tokens/s): streaming fixes perceived latency, not real latency.
+- Measured TTFT 1.98s vs 1.8s estimated in Ch1.
+- Azure returns usage when `stream_options={"include_usage": True}`.
+- Retries only before the first token; a mid-stream retry would duplicate output.
+
+### M3: system prompt
+**Tried**: same 3 questions (policy, stock, general) before and after the new prompt.
+**Happened**: both versions refused policy/stock; general question answered both times.
+Before, the stock answer invented an "ordering portal" and "sales rep"; after, it pointed to Customer Operations.
+Input tokens 58 → 243 per request. One outlier latency of 10.98s.
+**Learned**
+- Hallucination includes invented processes and contacts, not just facts.
+- Measure both sides: no invention AND no over-refusal.
+- The "say it's general knowledge" rule was not followed. Rules must be checked, not assumed.
+- System prompt cost is paid on every request (+185 tokens ≈ $0.00044).
+
+### M4: /reset, /save, /load
+**Tried**: save → quit → load → follow-up; tampered sessions/bad.json; path traversal; reset.
+**Happened**
+- Loaded session answered "Adithya / MS-10422" correctly (in=322 vs 249 fresh).
+- bad.json rejected: "'turns' must be a list of complete user/assistant pairs".
+- First traversal attempt was typed as "you> /save ../../evil" → not a command → sent to
+  the model, which improvised "I can't run /save" (356 tokens wasted).
+```bash
+- you> /save ../../evil
+error: session name must be 1-64 letters, digits, '-' or '_'
+
+you> My favourite carrier is SwiftFreight.
+desk> Got it—SwiftFreight is your favourite carrier.
+[in=268 out=14 tokens | 2.29s | first token 2.08s | est. cost $0.000811]
+
+you> /reset
+(history cleared)
+
+you> What is my favourite carrier?
+desk> attempt 1/3 failed: APIConnectionError; retrying in 0.9s
+You haven’t told me your favourite carrier yet. Which one do you prefer?
+[in=239 out=19 tokens | 13.10s | first token 12.90s | est. cost $0.000802 | attempts=2]
+```
+**Learned**
+- Only exact commands are handled by code; everything else goes to the LLM, which
+  will happily pretend. Deterministic vs LLM boundary.
+- Validate loaded files and user-supplied names (allow-list), never trust them.
+
+### M5: token totals + sliding window
+**Tried**: limit=400, facts A–D over 4 turns, then "What were facts A and B?". Repeated with --pin-first.
+**Happened**
+- Estimate vs real in=: +19%, +16%, +12%, +10%, +9% (always over).
+- Plain: exchange A dropped at turn 5 → "Fact A: Not provided in this conversation."
+- Pinned: A kept. At turn 4, Desk said Pune was "by mistake"; at turn 5, called the
+  ₹5 lakh budget "my mistake". Both were true facts I gave.
+**Learned**
+- Over-estimating is the safe direction (trim early, never exceed the limit).
+- Dropping is silent: the model can't tell "never said" from "dropped", so it denies.
+- Dropping my message but keeping Desk's restatement made Desk think it hallucinated;
+  the honesty rule then made it retract true facts. Window + honesty prompt interact.
+- Pinning protects one exchange, not the facts in between. Real fix: Ch09 summarisation/memory.
+
+### M5b: window note
+**Tried**: same facts A–D experiment with WINDOW_NOTE appended when turns are dropped.
+**Happened**
+- Plain: drops from turn 2 (note reserves ~95 tokens of a 400 budget). Fact A → "may have
+  been in an earlier message I no longer have." No denial.
+- Pinned: A remembered; B → "may have been in an earlier message… share it again?"
+**Learned**
+- Telling the model its history is incomplete stops false "you never told me" denials.
+- Tiny test limits exaggerate effects; check design vs test-setup artefacts.
+- Non-determinism can remove the condition you're testing. Controlled replay = Ch13 evals.
+
+### Break It 1: five emails → order lines → json.loads, ×3
+**Tried**: emails 01, 02, 11, 16, 23 via `desk chat < scratch/bi1_runN.txt`, "extract the order
+lines as JSON", `/save`, then json.loads on each saved reply.
+**Happened**
+- 3/3 parsed (no commentary or markdown around the JSON).
+- Top-level key drift: `order_lines`, `order_lines`, `lines`.
+- Unit drift: "pack"/"packs", null/"each", "metre"/"metres". Run 2 added `quantity_as_written`.
+- No invented SKUs: every non-literal SKU was null, including unambiguous ones (cordless
+  drill, 1 HP pump) and the non-existent 4-inch valve.
+- "200 metres" kept as 200 metre; catalog sells 100 m units (correct qty = 2).
+**Learned**
+- Parseable ≠ usable. Shape and vocabulary drift between runs → code breaks on run 3.
+- Honest nulls still leave the real job (word → SKU) undone: Desk has no catalog.
+- A non-existent product is indistinguishable from an unresolved one.
+**Fixed by:** Ch03 (enforced schema, validation); Ch04 (catalog knowledge)
+
+### Break It 2: 40 turns, then ask about turn 2 (PARKED for Ch09)
+**Tried**: 41 scripted turns (`desk chat < scratch/bi2_turns.txt`), plain and --pin-first.
+Turn 2: "preferred carrier is RoadLink Logistics, dock closes at 4 pm."
+**Happened**
+- First drop at turn 34 (2 exchanges at once → turn 2 gone). 8 dropped by turn 41.
+- Both runs forgot the carrier and dock time, and said "may have been in an earlier message
+  I no longer have" (window note working). Pinned run still knew "Adithya, Apex Industries".
+- Session totals: in=48,907 / 48,806 tokens, ≈$0.13 per run (~4.7× 41 × first turn).
+**Learned**
+- The window drops by age, not importance: 8 of 40 exchanges dropped, and the one that
+  mattered was among them.
+- Pinning protects one fixed exchange, not the facts users state later.
+**Fixed by:** Ch09 (compaction/summarisation, long-term memory)
+
+### Ch02 — Key takeaways
+- "Memory" is the client re-sending the whole conversation every turn. The model itself
+  remembers nothing; the history lives in my process's RAM until I /save it.
+- Cost grows with every turn because old turns are paid for again. 41 turns cost ~4.7×
+  what 41 independent questions would.
+- Streaming fixes perceived latency (~19s → ~2s to first word), not real latency.
+- A sliding window drops by age, not importance, and the model can't tell "dropped"
+  from "never said". Tell it the history is incomplete.
+- Trimming context changes the evidence the model reasons from: features that work alone
+  (honesty prompt + window) can interact badly. Only experiments reveal this.
+- Valid JSON isn't usable data: keys and units drift between runs → needs enforced schemas (Ch03).

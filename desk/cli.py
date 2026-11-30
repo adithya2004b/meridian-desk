@@ -5,9 +5,15 @@ import argparse
 import sys
 from .config import ConfigError, load_settings
 from .usage import estimate_cost_usd, format_footer 
-from .llm import ask, make_client
+from .llm import SYSTEM_PROMPT, ask, complete, make_client, stream_complete
+from .conversation import Conversation
+from .sessions import SessionError, load_session, save_session
+
 # Order matters: APITimeoutError is a SUBCLASS of APIConnectionError,
 # so it must be checked first or timeouts would get the connection hint.
+
+HELP = 'commands: /reset  /save <name>  /load <name>  /quit  |  """ starts/ends a multi-line message'
+
 FAILURE_HINTS: list[tuple[type[Exception], str]] = [
     (openai.APITimeoutError, "the request timed out; try again or raise DESK_TIMEOUT_S"),
     (openai.APIConnectionError, "could not reach the server; check your network and OPENAI_BASE_URL"),
@@ -28,6 +34,102 @@ def temperature_arg(value: str) -> float:
         raise argparse.ArgumentTypeError("temperature must be between 0 and 2")
     return t
 
+def run_chat(settings, model: str, *, pin_first: bool = False) -> int:
+    client = make_client(settings)
+    convo = Conversation(system_prompt=SYSTEM_PROMPT)
+    print(f"Desk chat. {HELP}\n")
+    total_in = total_out = turns_done = 0
+    total_cost = 0.0
+    while True:
+        try:
+            text = input("you> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+
+        if not text:
+            continue
+
+        if text == '"""':                          # multi-line block until the next """
+            lines = []
+            while True:
+                try:
+                    line = input()
+                except EOFError:
+                    break
+                if line.strip() == '"""':
+                    break
+                lines.append(line)
+            text = "\n".join(lines).strip()
+            if not text:
+                continue
+
+        if text.startswith("/"):
+            cmd, _, arg = text.partition(" ")
+            arg = arg.strip()
+
+            if cmd == "/quit":
+                return 0
+
+            try:
+                if cmd == "/reset":
+                    convo.reset()
+                    print("(history cleared)\n")
+
+                elif cmd == "/save" and arg:
+                    path = save_session(convo, arg, model=model)
+                    print(f"(saved {len(convo.turns) // 2} exchanges to {path})\n")
+
+                elif cmd == "/load" and arg:
+                    convo = load_session(arg, system_prompt=SYSTEM_PROMPT)
+                    print(f"(loaded {len(convo.turns) // 2} exchanges from '{arg}')\n")
+
+                else:
+                    print(HELP + "\n")
+
+            except SessionError as exc:
+                print(f"error: {exc}\n", file=sys.stderr)
+
+            continue
+
+        convo.add_user(text)
+        started = False
+
+        def show(piece: str) -> None:
+            nonlocal started            
+            if not started:
+                print("desk> ", end="")
+                started = True
+            print(piece, end="", flush=True)
+
+        try:
+            to_send, dropped, est = convo.windowed_messages(settings.context_token_limit, pin_first=pin_first)
+            reply = stream_complete(client, model, to_send, on_text=show)
+        except LLMCallFailed as exc:
+            if started:
+                print()
+            convo.discard_last_user()
+            print(f"error: {exc}. Hint: {failure_hint(exc.last_error)}.", file=sys.stderr)
+            continue
+        except openai.APIError as exc:
+            if started:
+                print()
+            convo.discard_last_user()
+            print(f"error: request rejected: {describe(exc)}", file=sys.stderr)
+            continue
+
+        convo.add_assistant(reply.text)
+        cost = estimate_cost_usd(reply.input_tokens, reply.output_tokens,
+                                 settings.price_in_per_1m, settings.price_out_per_1m)
+        turns_done += 1
+        total_in += reply.input_tokens
+        total_out += reply.output_tokens
+        total_cost += cost or 0.0
+        window = f" | dropped {dropped} old exchange(s)" if dropped else ""
+        print(f"\n{format_footer(reply, cost)}")
+        print(f"[context: ~{est} est. tokens{window} | session: {turns_done} turns, "
+              f"in={total_in} out={total_out}, ${total_cost:.6f}]\n")
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="desk", description="Meridian Supply Co. assistant")
@@ -36,7 +138,11 @@ def main(argv: list[str] | None = None) -> int:
     p_ask.add_argument("question")
     p_ask.add_argument("--model", help="override DESK_MODEL for this call")
     p_ask.add_argument("--temperature", type=temperature_arg, help="0 = most predictable, up to 2 = most random")
+    p_chat = sub.add_parser("chat", help="Interactive conversation (type /quit to exit)")
+    p_chat.add_argument("--model", help="override DESK_MODEL for this session")
+    p_chat.add_argument("--pin-first", action="store_true", help="never drop the first exchange when the window slides")
     args = parser.parse_args(argv)
+        
 
     try:
         settings = load_settings()
@@ -61,7 +167,14 @@ def main(argv: list[str] | None = None) -> int:
         print(reply.text)
         print(format_footer(reply, cost))
         return 0
+    if args.command == "chat":
+        run_chat(settings, args.model or settings.model, pin_first=args.pin_first)
+
     return 1
+
+    
+
+
 
 
 if __name__ == "__main__":

@@ -34,3 +34,26 @@ The API is stateless: each call carries the system prompt + one question, nothin
 
 **Known limitations:** no memory between calls; no streaming (full wait before any
 output); ~4.8s startup when the repo is on `/mnt/c` under WSL.
+
+## Ch02 — Conversation
+
+```mermaid
+flowchart LR
+    U[you>] --> CLI[cli.py run_chat<br/>commands, multi-line, totals]
+    CLI <--> CONV[conversation.py<br/>turns, window, note, to/from dict]
+    CLI <--> SES[sessions.py<br/>safe names, atomic JSON]
+    SES <--> F[(sessions/*.json)]
+    CLI -->|windowed messages| LLM[llm.py stream_complete]
+    LLM -->|on_text pieces| CLI
+    LLM --> R[retry.py<br/>before first token only]
+```
+
+**Per turn:** add user message → `windowed_messages(limit)` drops oldest pairs (adds a
+note if any were dropped) → `stream_complete` prints pieces as they arrive → add the
+assistant reply → print footer and context line.
+
+**Boundaries:** `conversation.py` is pure (no I/O); `sessions.py` owns files;
+`llm.py` never prints (callback). Commands are handled by code; anything else goes to the model.
+
+**Known limitations:** window drops by age, not importance; token count is an estimate
+(+9–19%); mid-stream failures are not retried; memory lives only in RAM unless /save'd.
