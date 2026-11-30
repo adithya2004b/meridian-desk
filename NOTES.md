@@ -305,3 +305,15 @@ Turn 2: "preferred carrier is RoadLink Logistics, dock closes at 4 pm."
   mattered was among them.
 - Pinning protects one fixed exchange, not the facts users state later.
 **Fixed by:** Ch09 (compaction/summarisation, long-term memory)
+
+### Ch02 — Key takeaways
+- "Memory" is the client re-sending the whole conversation every turn. The model itself
+  remembers nothing; the history lives in my process's RAM until I /save it.
+- Cost grows with every turn because old turns are paid for again. 41 turns cost ~4.7×
+  what 41 independent questions would.
+- Streaming fixes perceived latency (~19s → ~2s to first word), not real latency.
+- A sliding window drops by age, not importance, and the model can't tell "dropped"
+  from "never said". Tell it the history is incomplete.
+- Trimming context changes the evidence the model reasons from: features that work alone
+  (honesty prompt + window) can interact badly. Only experiments reveal this.
+- Valid JSON isn't usable data: keys and units drift between runs → needs enforced schemas (Ch03).

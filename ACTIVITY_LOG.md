@@ -7,3 +7,31 @@
 - Ch01 M1–M7: desk ask, cost/latency footer, retries + fault injection, 42 tests,
   stretch, Break It.
 - Stuck on: shell vars overriding .env; httpx vs httpx2 crash.
+
+## 2026-11-28 (evening)
+- Tagged ch01. Moved repo from /mnt/c to ~/meridian-desk (startup was ~4.8s on the Windows drive).
+- Set up GitHub repo (private), renamed master → main. Accidentally cleared main;
+  restored it with git revert through PR #1. Learned a branch is just a label.
+- Seed data: catalog generator (S1), orders.db generator with answer key (S2).
+  Same sha256 as the reference on a different Python version, so it's reproducible.
+
+## 2026-11-29
+- Seed data: 12 policy docs (S3), 30 emails (S4), validate_seed.py with 26 checks (S5).
+  Mutation test on the validator: exactly one check failed. PR #2 merged.
+- Started Ch02 on branch ch02-conversation.
+- M1 desk chat with history: follow-ups work, input tokens grow every turn.
+- .env went missing again; recreated it.
+- M2 streaming: first token ~2s instead of a ~19s blank screen. Total time unchanged.
+- M3 system prompt: old prompt invented a "sales rep" and "ordering portal"; new one doesn't.
+
+## 2026-11-30
+- M4 /reset /save /load. First traversal test didn't reach the code (typed "you>" in front).
+  Rerun blocked it. Saw a real APIConnectionError get retried.
+- Fixed retry log printing on the same line as "desk>".
+- M5 token totals + sliding window. Estimate runs 9–19% high.
+  Found: dropping my message but keeping Desk's restatement made Desk call true facts
+  "my mistake". Added a window note; the "never told me" denial stopped.
+- M6 tests: 82 passing, no network.
+- M7 Break It: JSON parsed 3/3 but keys and units drifted. 40-turn chat lost the
+  turn-2 fact at turn 34.
+- Stuck on: multi-line paste (input() reads one line), so I added """ blocks and stdin scripting.

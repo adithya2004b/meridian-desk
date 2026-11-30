@@ -3,8 +3,7 @@
 Learning project: *Agentic AI Engineering — 15 Progressive Coding Challenges*.
 Desk grows from a single LLM call (Ch01) to a production agent service (Ch15).
 
-**Current stage: Ch01 — one call.** Single question → single answer, with token,
-latency and cost accounting, and retries for transient failures.
+**Ch02: conversation.** Multi-turn chat with streaming, saved sessions and a sliding window.
 
 ## Setup
 ```bash
@@ -22,6 +21,7 @@ cp .env.example .env        # then fill in your values
 | `DESK_TIMEOUT_S` | no | Per-request timeout, default 30 |
 | `DESK_PRICE_IN_PER_1M` / `DESK_PRICE_OUT_PER_1M` | no | USD per 1M tokens; cost shows `n/a` if unset |
 | `DESK_SIMULATE_FAILURE` | no | **Test only**: `429`, `500`, `timeout`, or `kind:N` |
+| `DESK_CONTEXT_TOKEN_LIMIT` | no | Max estimated tokens per chat request, default 2000 |
 
 Shell variables override `.env`.
 
@@ -54,6 +54,23 @@ desk ask "What does Meridian sell?"
 desk ask --model <deployment> "..."
 desk ask --temperature 1 "..."     # some models only accept 1
 ```
+
+## Chat (Ch02)
+```bash
+desk chat                     # interactive, streams replies
+desk chat --pin-first         # never drop the first exchange
+desk chat < script.txt        # scripted: one line = one turn
+```
+| Command | Effect |
+|---|---|
+| `/reset` | clear history (session cost totals are kept) |
+| `/save <name>` | save to `sessions/<name>.json` (letters, digits, `-`, `_`) |
+| `/load <name>` | load a saved session; the *current* system prompt is used |
+| `"""` | start/end a multi-line message |
+| `/quit` | exit (also Ctrl-D / Ctrl-C) |
+
+Each reply shows tokens, latency, time to first token and cost, plus a context line:
+estimated tokens sent, exchanges dropped by the sliding window, and session totals.
 
 ## Exit codes
 | Code | Meaning |
