@@ -275,3 +275,33 @@ You haven’t told me your favourite carrier yet. Which one do you prefer?
 - Telling the model its history is incomplete stops false "you never told me" denials.
 - Tiny test limits exaggerate effects; check design vs test-setup artefacts.
 - Non-determinism can remove the condition you're testing. Controlled replay = Ch13 evals.
+
+### Break It 1: five emails → order lines → json.loads, ×3
+**Tried**: emails 01, 02, 11, 16, 23 via `desk chat < scratch/bi1_runN.txt`, "extract the order
+lines as JSON", `/save`, then json.loads on each saved reply.
+**Happened**
+- 3/3 parsed (no commentary or markdown around the JSON).
+- Top-level key drift: `order_lines`, `order_lines`, `lines`.
+- Unit drift: "pack"/"packs", null/"each", "metre"/"metres". Run 2 added `quantity_as_written`.
+- No invented SKUs: every non-literal SKU was null, including unambiguous ones (cordless
+  drill, 1 HP pump) and the non-existent 4-inch valve.
+- "200 metres" kept as 200 metre; catalog sells 100 m units (correct qty = 2).
+**Learned**
+- Parseable ≠ usable. Shape and vocabulary drift between runs → code breaks on run 3.
+- Honest nulls still leave the real job (word → SKU) undone: Desk has no catalog.
+- A non-existent product is indistinguishable from an unresolved one.
+**Fixed by:** Ch03 (enforced schema, validation); Ch04 (catalog knowledge)
+
+### Break It 2: 40 turns, then ask about turn 2 (PARKED for Ch09)
+**Tried**: 41 scripted turns (`desk chat < scratch/bi2_turns.txt`), plain and --pin-first.
+Turn 2: "preferred carrier is RoadLink Logistics, dock closes at 4 pm."
+**Happened**
+- First drop at turn 34 (2 exchanges at once → turn 2 gone). 8 dropped by turn 41.
+- Both runs forgot the carrier and dock time, and said "may have been in an earlier message
+  I no longer have" (window note working). Pinned run still knew "Adithya, Apex Industries".
+- Session totals: in=48,907 / 48,806 tokens, ≈$0.13 per run (~4.7× 41 × first turn).
+**Learned**
+- The window drops by age, not importance: 8 of 40 exchanges dropped, and the one that
+  mattered was among them.
+- Pinning protects one fixed exchange, not the facts users state later.
+**Fixed by:** Ch09 (compaction/summarisation, long-term memory)
