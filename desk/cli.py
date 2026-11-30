@@ -78,20 +78,26 @@ def run_chat(settings, model: str) -> int:
             continue
 
         convo.add_user(text)
-        print("desk> ", end="", flush=True)
+        started = False
+
+        def show(piece: str) -> None:
+            nonlocal started            
+            if not started:
+                print("desk> ", end="")
+                started = True
+            print(piece, end="", flush=True)
 
         try:
-            reply = stream_complete(
-                client, model, convo.messages(),
-                on_text=lambda piece: print(piece, end="", flush=True),
-            )
+            reply = stream_complete(client, model, convo.messages(), on_text=show)
         except LLMCallFailed as exc:
-            print()
+            if started:
+                print()
             convo.discard_last_user()
             print(f"error: {exc}. Hint: {failure_hint(exc.last_error)}.", file=sys.stderr)
             continue
         except openai.APIError as exc:
-            print()
+            if started:
+                print()
             convo.discard_last_user()
             print(f"error: request rejected: {describe(exc)}", file=sys.stderr)
             continue
