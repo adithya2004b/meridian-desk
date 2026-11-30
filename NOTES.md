@@ -264,3 +264,14 @@ You haven’t told me your favourite carrier yet. Which one do you prefer?
 - Dropping my message but keeping Desk's restatement made Desk think it hallucinated;
   the honesty rule then made it retract true facts. Window + honesty prompt interact.
 - Pinning protects one exchange, not the facts in between. Real fix: Ch09 summarisation/memory.
+
+### M5b: window note
+**Tried**: same facts A–D experiment with WINDOW_NOTE appended when turns are dropped.
+**Happened**
+- Plain: drops from turn 2 (note reserves ~95 tokens of a 400 budget). Fact A → "may have
+  been in an earlier message I no longer have." No denial.
+- Pinned: A remembered; B → "may have been in an earlier message… share it again?"
+**Learned**
+- Telling the model its history is incomplete stops false "you never told me" denials.
+- Tiny test limits exaggerate effects; check design vs test-setup artefacts.
+- Non-determinism can remove the condition you're testing. Controlled replay = Ch13 evals.
