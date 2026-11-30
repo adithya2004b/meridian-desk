@@ -12,7 +12,7 @@ from .sessions import SessionError, load_session, save_session
 # Order matters: APITimeoutError is a SUBCLASS of APIConnectionError,
 # so it must be checked first or timeouts would get the connection hint.
 
-HELP = "commands: /reset  /save <name>  /load <name>  /quit"
+HELP = 'commands: /reset  /save <name>  /load <name>  /quit  |  """ starts/ends a multi-line message'
 
 FAILURE_HINTS: list[tuple[type[Exception], str]] = [
     (openai.APITimeoutError, "the request timed out; try again or raise DESK_TIMEOUT_S"),
@@ -49,6 +49,20 @@ def run_chat(settings, model: str, *, pin_first: bool = False) -> int:
 
         if not text:
             continue
+
+        if text == '"""':                          # multi-line block until the next """
+            lines = []
+            while True:
+                try:
+                    line = input()
+                except EOFError:
+                    break
+                if line.strip() == '"""':
+                    break
+                lines.append(line)
+            text = "\n".join(lines).strip()
+            if not text:
+                continue
 
         if text.startswith("/"):
             cmd, _, arg = text.partition(" ")
