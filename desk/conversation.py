@@ -6,6 +6,12 @@ Message = dict[str, str]
 SESSION_VERSION = 1
 MESSAGE_OVERHEAD_TOKENS = 4      # role markers / separators per message (approximate)
 
+WINDOW_NOTE = (
+    "Note: older parts of this conversation were removed to save space. If the user "
+    "refers to something you cannot see, say it may have been in an earlier message you "
+    "no longer have. Do not claim they never said it, and do not treat your own earlier "
+    "statements as mistakes just because the user message behind them is missing."
+)
 
 def estimate_tokens(text: str) -> int:
     """~4 characters per token for English. Approximate, checked against real usage."""
@@ -54,12 +60,15 @@ class Conversation:
         system = {"role": "system", "content": self.system_prompt}
         pinned = self.turns[:2] if pin_first and len(self.turns) > 2 else []
         rest = self.turns[len(pinned):]
-        fixed = message_tokens(system) + sum(message_tokens(m) for m in pinned)
+        note_tokens = estimate_tokens(WINDOW_NOTE) + 1  
+        fixed = (message_tokens(system) + note_tokens + sum(message_tokens(m) for m in pinned))
 
         dropped = 0
         while len(rest) > 1 and fixed + sum(message_tokens(m) for m in rest) > limit:
             rest = rest[2:]              # oldest user+assistant pair
             dropped += 1
+        if dropped:
+            system = {"role": "system", "content": f"{self.system_prompt}\n\n{WINDOW_NOTE}"}
         messages = [system, *pinned, *rest]
         return messages, dropped, sum(message_tokens(m) for m in messages)
 
