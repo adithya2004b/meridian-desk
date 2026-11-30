@@ -4,6 +4,16 @@ from dataclasses import dataclass, field
 Message = dict[str, str]
 
 SESSION_VERSION = 1
+MESSAGE_OVERHEAD_TOKENS = 4      # role markers / separators per message (approximate)
+
+
+def estimate_tokens(text: str) -> int:
+    """~4 characters per token for English. Approximate, checked against real usage."""
+    return len(text) // 4 + 1
+
+
+def message_tokens(m: Message) -> int:
+    return estimate_tokens(m["content"]) + MESSAGE_OVERHEAD_TOKENS
 
 class SessionFormatError(ValueError):
     """Saved session data has the wrong shape."""
@@ -33,6 +43,25 @@ class Conversation:
 
     def to_dict(self) -> dict:
         return {"version": SESSION_VERSION, "turns": [dict(t) for t in self.turns]}
+
+    def windowed_messages(self, limit: int, *, pin_first: bool = False) -> tuple[list[Message], int, int]:
+        """Messages to send within ~limit tokens.
+
+        Drops the oldest complete user/assistant pairs. Never drops the system prompt
+        or the newest user message; with pin_first, never drops the first exchange.
+        Returns (messages, exchanges_dropped, estimated_tokens).
+        """
+        system = {"role": "system", "content": self.system_prompt}
+        pinned = self.turns[:2] if pin_first and len(self.turns) > 2 else []
+        rest = self.turns[len(pinned):]
+        fixed = message_tokens(system) + sum(message_tokens(m) for m in pinned)
+
+        dropped = 0
+        while len(rest) > 1 and fixed + sum(message_tokens(m) for m in rest) > limit:
+            rest = rest[2:]              # oldest user+assistant pair
+            dropped += 1
+        messages = [system, *pinned, *rest]
+        return messages, dropped, sum(message_tokens(m) for m in messages)
 
     @classmethod
     def from_dict(cls, data: object, system_prompt: str) -> "Conversation":

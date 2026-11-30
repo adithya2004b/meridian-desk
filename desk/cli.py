@@ -34,11 +34,12 @@ def temperature_arg(value: str) -> float:
         raise argparse.ArgumentTypeError("temperature must be between 0 and 2")
     return t
 
-def run_chat(settings, model: str) -> int:
+def run_chat(settings, model: str, *, pin_first: bool = False) -> int:
     client = make_client(settings)
     convo = Conversation(system_prompt=SYSTEM_PROMPT)
     print(f"Desk chat. {HELP}\n")
-
+    total_in = total_out = turns_done = 0
+    total_cost = 0.0
     while True:
         try:
             text = input("you> ").strip()
@@ -88,7 +89,8 @@ def run_chat(settings, model: str) -> int:
             print(piece, end="", flush=True)
 
         try:
-            reply = stream_complete(client, model, convo.messages(), on_text=show)
+            to_send, dropped, est = convo.windowed_messages(settings.context_token_limit, pin_first=pin_first)
+            reply = stream_complete(client, model, to_send, on_text=show)
         except LLMCallFailed as exc:
             if started:
                 print()
@@ -103,11 +105,16 @@ def run_chat(settings, model: str) -> int:
             continue
 
         convo.add_assistant(reply.text)
-        cost = estimate_cost_usd(
-            reply.input_tokens, reply.output_tokens,
-            settings.price_in_per_1m, settings.price_out_per_1m,
-        )
-        print(f"\n{format_footer(reply, cost)}\n")
+        cost = estimate_cost_usd(reply.input_tokens, reply.output_tokens,
+                                 settings.price_in_per_1m, settings.price_out_per_1m)
+        turns_done += 1
+        total_in += reply.input_tokens
+        total_out += reply.output_tokens
+        total_cost += cost or 0.0
+        window = f" | dropped {dropped} old exchange(s)" if dropped else ""
+        print(f"\n{format_footer(reply, cost)}")
+        print(f"[context: ~{est} est. tokens{window} | session: {turns_done} turns, "
+              f"in={total_in} out={total_out}, ${total_cost:.6f}]\n")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -119,7 +126,9 @@ def main(argv: list[str] | None = None) -> int:
     p_ask.add_argument("--temperature", type=temperature_arg, help="0 = most predictable, up to 2 = most random")
     p_chat = sub.add_parser("chat", help="Interactive conversation (type /quit to exit)")
     p_chat.add_argument("--model", help="override DESK_MODEL for this session")
+    p_chat.add_argument("--pin-first", action="store_true", help="never drop the first exchange when the window slides")
     args = parser.parse_args(argv)
+        
 
     try:
         settings = load_settings()
@@ -145,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         print(format_footer(reply, cost))
         return 0
     if args.command == "chat":
-        return run_chat(settings, args.model or settings.model)
+        run_chat(settings, args.model or settings.model, pin_first=args.pin_first)
 
     return 1
 

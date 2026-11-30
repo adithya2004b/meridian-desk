@@ -250,3 +250,17 @@ You haven’t told me your favourite carrier yet. Which one do you prefer?
 - Only exact commands are handled by code; everything else goes to the LLM, which
   will happily pretend. Deterministic vs LLM boundary.
 - Validate loaded files and user-supplied names (allow-list), never trust them.
+
+### M5: token totals + sliding window
+**Tried**: limit=400, facts A–D over 4 turns, then "What were facts A and B?". Repeated with --pin-first.
+**Happened**
+- Estimate vs real in=: +19%, +16%, +12%, +10%, +9% (always over).
+- Plain: exchange A dropped at turn 5 → "Fact A: Not provided in this conversation."
+- Pinned: A kept. At turn 4, Desk said Pune was "by mistake"; at turn 5, called the
+  ₹5 lakh budget "my mistake". Both were true facts I gave.
+**Learned**
+- Over-estimating is the safe direction (trim early, never exceed the limit).
+- Dropping is silent: the model can't tell "never said" from "dropped", so it denies.
+- Dropping my message but keeping Desk's restatement made Desk think it hallucinated;
+  the honesty rule then made it retract true facts. Window + honesty prompt interact.
+- Pinning protects one exchange, not the facts in between. Real fix: Ch09 summarisation/memory.
