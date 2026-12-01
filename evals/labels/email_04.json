@@ -5,7 +5,14 @@
     {
       "intent": "complaint",
       "order_id": "MS-10476",
-      "line_items": [],
+      "line_items": [
+        {
+          "sku": null,
+          "description": "brass ball valves",
+          "quantity": 40,
+          "unit": null
+        }
+      ],
       "summary": "Complains MS-10476 is late; wants arrival date and remedy.",
       "requested_date": null,
       "confidence": 1.0

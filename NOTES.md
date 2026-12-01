@@ -335,3 +335,22 @@ Turn 2: "preferred carrier is RoadLink Logistics, dock closes at 4 pm."
 - Constrained decoding enforces *shape* (keys, enums, types, nullability). `@field_validator` rules (SKU regex, qty > 0) aren't in the JSON schema, so only Pydantic catches them. Keep both layers.
 - One good output doesn't prove enforcement. You need a control run with the constraint removed.
 - The schema costs about 570 input tokens per call. Caching could cut that later.
+
+### Batch run: all 30 emails
+**Tried:** `python -m desk.batch`
+**Happened:** 30 ok, 0 repaired, 0 needs_review. in=28,984 out=5,295 tokens, $0.133 ($0.0044/email), mean latency 2.41s.
+**Predicted:** 2 needs_review, 4 repairs, ~$0.15. Actual cost was lower because output averaged ~176 tokens, not 225.
+**Learned:** Strict mode gives 100% valid *shape*, so the repair loop never fired. Validity says nothing about correctness; that needs the accuracy report.
+
+## Ch03 M6 — Review changes
+
+| Email | Field | Decision | Reason |
+|---|---|---|---|
+| email_04 | line_items | Added 40 brass ball valves | The complaint names a specific product and quantity. |
+| email_04 | urgency | Kept high | Repeated issue and plant shutdown impact. |
+| email_05 | requests | Merge into one return request | Multiple questions about the same return are one request. |
+
+### Rules adopted
+- A complaint carries line items when the email names products and quantities.
+- High urgency: explicit urgency words, a deadline within ~3 days, or stated operational impact (e.g. shutdown or production line down).
+- Several questions with the same intent about the same order/products are ONE request. Split only when intent or subject differs.

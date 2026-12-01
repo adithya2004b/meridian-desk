@@ -85,8 +85,8 @@ class OrderRequest(Strict):
     customer: str | None = Field(
         description="Customer company name as written in the email or signature. null if unknown.")
     urgency: Urgency = Field(
-        description="high: explicit urgency or a deadline within ~3 days; low: explicitly no rush; "
-                    "otherwise normal.")
+        description="high: explicit urgency, a deadline within ~3 days, or operational impact; "
+           "low: explicitly no rush; otherwise normal.")
     requests: list[Request] = Field(
         description="One entry per distinct thing the customer asks for, each with one intent.")
 

@@ -31,6 +31,8 @@ Rules:
   'before X' means the day before X. A delivery date the customer quotes back to us
   is not a requested date.
 - confidence: how sure you are about each request, 0 to 1. Lower it when the email is ambiguous.
+- Several questions with the same intent about the same order or products are ONE request.
+  Split only when the intent or subject differs.
 """
 
 REPAIR_PROMPT = """\

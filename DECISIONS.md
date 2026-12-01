@@ -29,3 +29,11 @@ full history is kept for /save and future summarisation (Ch09).
 One email → OrderRequest → requests[], each with exactly one intent, its own order_id,
 line items, date and confidence. Lets each request route to its own handler (Ch11).
 Scoring: per-email multiset of intents → precision/recall (no positional matching).
+
+## D8 — Repair only validation errors; outages are not needs_review
+**Decision:** A validation error gets up to 2 repair rounds (bad output + compact error list fed back).
+A refusal or truncation goes straight to needs_review. `LLMCallFailed` propagates and is not needs_review.
+**Why:** Repair helps only when the model can act on specific feedback. Re-asking a refusal or a
+too-long answer usually repeats it. An API outage isn't a property of the email, and a human
+reviewer can't fix it; it needs a re-run.
+**Trade-off:** A refusal caused by a one-off fluke gets no second chance. Accepted, because it's rare and visible in the pile.
