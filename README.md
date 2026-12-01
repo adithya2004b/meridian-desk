@@ -88,6 +88,15 @@ estimated tokens sent, exchanges dropped by the sliding window, and session tota
 | 3 | transient failure persisted after 3 attempts |
 | 4 | request rejected (400/401/404), not retried |
 
+## Retrieval evaluation (Ch05)
+
+Run the 40-question golden retrieval evaluation:
+
+```bash
+python -m evals.retrieval
+python -m evals.retrieval --output evals/results/dense_baseline.json
+```
+
 ## Tests
 ```bash
 pytest -q        # no network, no API cost
