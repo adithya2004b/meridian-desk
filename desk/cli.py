@@ -134,15 +134,24 @@ def run_chat(settings, model: str, *, pin_first: bool = False) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="desk", description="Meridian Supply Co. assistant")
     sub = parser.add_subparsers(dest="command", required=True)
-    p_ask = sub.add_parser("ask", help="Ask Desk a single question")
+    p_ask = sub.add_parser("ask", help="Ask Desk a question (answers from the policy documents)")
     p_ask.add_argument("question")
     p_ask.add_argument("--model", help="override DESK_MODEL for this call")
-    p_ask.add_argument("--temperature", type=temperature_arg, help="0 = most predictable, up to 2 = most random")
+    p_ask.add_argument("--temperature", type=temperature_arg,
+                       help="0 = most predictable, up to 2 = most random (only with --no-docs)")
+    p_ask.add_argument("--no-docs", action="store_true",
+                       help="skip retrieval: plain model answer (Challenge 1 behaviour)")
+    p_ask.add_argument("--debug", action="store_true", help="print retrieved chunks and scores")
+    sub.add_parser("ingest", help="Index data/policies into the local vector store")
     p_chat = sub.add_parser("chat", help="Interactive conversation (type /quit to exit)")
     p_chat.add_argument("--model", help="override DESK_MODEL for this session")
-    p_chat.add_argument("--pin-first", action="store_true", help="never drop the first exchange when the window slides")
+    p_chat.add_argument("--pin-first", action="store_true",
+                        help="never drop the first exchange when the window slides")
     args = parser.parse_args(argv)
-        
+
+    if args.command == "ingest":          # needs no API key
+        from desk.ingest import main as ingest_main
+        return ingest_main([])
 
     try:
         settings = load_settings()
@@ -152,7 +161,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "ask":
         try:
-            reply = ask(make_client(settings), args.model or settings.model, args.question, temperature=args.temperature)
+            if not args.no_docs:
+                from desk.rag import run_rag      # lazy: keeps `chat` and --no-docs startup fast
+                return run_rag(settings, args.model or settings.model, args.question,
+                               debug=args.debug)
+            reply = ask(make_client(settings), args.model or settings.model, args.question,
+                        temperature=args.temperature)
         except LLMCallFailed as exc:
             print(f"error: {exc}. Hint: {failure_hint(exc.last_error)}.", file=sys.stderr)
             return 3
@@ -168,13 +182,9 @@ def main(argv: list[str] | None = None) -> int:
         print(format_footer(reply, cost))
         return 0
     if args.command == "chat":
-        run_chat(settings, args.model or settings.model, pin_first=args.pin_first)
+        return run_chat(settings, args.model or settings.model, pin_first=args.pin_first)
 
     return 1
-
-    
-
-
 
 
 if __name__ == "__main__":

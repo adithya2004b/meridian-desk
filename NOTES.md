@@ -390,3 +390,17 @@ Mean confidence 0.99 on correct vs 1.00 on wrong requests (n=2).
 4. Measure accuracy with gold labels, and expect label/spec bugs too (2 of 3 disagreements were mine).
 5. Self-reported confidence did not separate right from wrong.
 6. Tiny gold set + temperature 1 means single-run differences are noise; run more than once.
+
+## Challenge 4: Naive RAG
+**Chunk-size finding:** all 12 policies are < 2000 chars, so the PDF's ~500-token chunks made each document one chunk. Used 800 chars / 80 overlap (D13) → 26 chunks. Chunks cut mid-word ("ocking fee").
+**Ingest:** `python -m desk.ingest` twice: added=26, then unchanged=26.
+**Cited answers:** "return window for opened items?" retrieved both contradicting policies; the model flagged the conflict and cited both. "Capital of France?" → "Not in the documents." (scores 0.34 vs 0.72).
+
+### Break It
+- **Exact SKU** ("MS-VLV-0200"): retrieved unrelated policies at scores ~0.55-0.59, higher than the out-of-scope France query (0.34). Dense embeddings don't match exact strings, and short odd strings sit "moderately close" to everything. Absolute scores can't be thresholded. Fix: hybrid BM25 (Ch5).
+- **Vague follow-up** ("what about for bulk?"), single-turn: worked because "bulk" is a strong keyword, but top-4 included irrelevant chunks and the answer padded with a hazardous-goods tangent. The real failure needs chat history (query rewriting, Ch5).
+- **Citations:** the check proves a cited id was retrieved, not that it supports the claim.
+- **Retrieval as a number:** unmeasured. hit@4 (doc-level) 10/10 on 10 easy questions I wrote from file names, which is a ceiling not a score. Random top-4 of 12 docs already hits ~33%. Real metric = Ch5 golden set.
+- **Contradictory policies:** answered with both and their dates, but no ruling on which governs (Ch5 date preference).
+- **SKU resolution in the catalog** (`scratch/sku_rank.py`, 200 rows embedded in memory): policies don't contain MS-VLV-0200 (only catalog.csv does), so "Not in the documents" was correct. Dense retrieval of the exact SKU ranked its own row 6th, behind MS-TOL-0240; MS-VLV-0201 gave the same rank 6, so adjacent IDs aren't distinguished. "Brass Ball Valve 2in" ranked it 1st (0.939); "2-inch brass valve" ranked it 1st but with a thin margin (0.895 vs 0.881). Dense = good at words, bad at identifiers (hybrid BM25, Ch5). It also previews fixing Ch3's 25 SKU-less items; resolving needs attribute filters on specs, not embeddings alone. Caveat: one model, one row format, 200 rows.
+- **Table question** ("bulk discount for 340 units"): correct (12%, Chemicals capped at 8%). The whole table fit in one 800-char chunk, so table-splitting did NOT reproduce here. Longer tables would split.

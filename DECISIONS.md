@@ -44,3 +44,11 @@ with the same intent and subject stay one request. Rules live in the schema desc
 the prompt and the labelling guide, kept identical.
 **Why:** The first eval showed the guide, schema and prompt disagreeing. Spec drift between the three is a bug.
 **Trade-off:** Tuned after seeing the gold results, so the 15-email score is partly optimistic. Open item: emails 02 and 07 regressed unexplained.
+
+## D10: Chunk size 800 chars (~200 tokens), overlap 80, not the PDF's ~500/50
+**Why:** Every policy is under 2000 chars, so ~500-token chunks make each document one chunk, which makes "chunking" a no-op, makes top-4 cover a third of the corpus, and hides table-splitting.
+**Trade-off:** Smaller chunks carry less context each and may split tables. That's the point of Ch4's Break It and of Ch5's fix.
+
+## D11: Local embeddings (fastembed bge-small) + Chroma; citation ids are doc#n
+**Decision:** Embed locally (free, no gateway embeddings). Vectors are normalised so Chroma's default distance gives cosine = 1 - d/2. Chunk id = "file.md#n" (1-based), which is also the citation label. Ingest hashes chunk text, so re-runs skip unchanged chunks and delete stale ones.
+**Trade-off:** Changing the embedding model requires deleting vectorstore/ (hashes cover text, not model). Scores are only meaningful as ranks, not as absolute relevance.
