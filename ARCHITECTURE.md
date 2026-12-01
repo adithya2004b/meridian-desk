@@ -57,3 +57,17 @@ assistant reply → print footer and context line.
 
 **Known limitations:** window drops by age, not importance; token count is an estimate
 (+9–19%); mid-stream failures are not retried; memory lives only in RAM unless /save'd.
+
+## Ch3: extraction pipeline
+```mermaid
+flowchart LR
+  E[email .txt] --> R[request_extraction<br/>LLM + strict json_schema]
+  R --> P[parse_extraction<br/>Pydantic validators]
+  P -- valid --> OK[status ok]
+  P -- validation error, repairs < 2 --> F[append bad output + errors] --> R
+  P -- refusal / truncated / repairs used up --> NR[status needs_review]
+  R -- LLMCallFailed --> ER[status error, re-runnable]
+  OK & NR & ER --> J[out/results.jsonl]
+  J --> REP[evals/report.py vs evals/labels]
+```
+LLM decisions: the extraction itself. Deterministic code: validation, repair routing, batching, scoring.

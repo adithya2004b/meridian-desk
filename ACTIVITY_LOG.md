@@ -35,3 +35,16 @@
 - M7 Break It: JSON parsed 3/3 but keys and units drifted. 40-turn chat lost the
   turn-2 fact at turn 34.
 - Stuck on: multi-line paste (input() reads one line), so I added """ blocks and stdin scripting.
+
+## 2026-12-01: Challenge 3, structured outputs
+
+- Labelled the 15 gold emails (drafted with AI help, then reviewed). Wrote LABELING_GUIDE.md with the edge-case rules: expected-arrival date is not a requested date, delay complaint = one request, units outside the list become null, billing dispute = complaint.
+- Probed the gateway: strict `json_schema` mode works. Control run without the schema made the model invent its own shape (22 Pydantic errors), which proved the gateway enforces the shape rather than the model just behaving.
+- Built `desk/extract.py`: one call, Pydantic validation, repair loop (max 2) and `needs_review`. Learned that repair is for validation errors only; refusals and truncation go to review, and API outages are not review items.
+- Built `desk/batch.py`: all 30 emails to `out/results.jsonl`. Result: 30 ok, 0 repairs, 0 needs_review, $0.133, about 2.4s per email. My guess was 2 needs_review and 4 repairs, so I was too pessimistic.
+- Built `evals/report.py` (field accuracy, intent precision/recall, line items, confidence calibration). First run found 3 disagreements and 2 of them were my label/spec mistakes, not the model's. Fixed the labels, added urgency and request-granularity rules.
+- After the fixes email_02 and email_07 differ from gold. Haven't investigated: could be a prompt regression or just temperature-1 noise. Open item.
+- Break It: unguarded SKU test gave "UNKNOWN" for all 14 word-described items, so no invented SKUs, but 25 of 29 items still have no SKU (needs Ch4+). Chat policy question: Desk refused to invent an answer and cited nothing, because of the Ch2 prompt.
+- Learned: valid JSON is not correct data, the confidence field didn't separate right from wrong, and a 15-email gold set is too small to trust one run.
+- Tests: 100 passing.
+- Git: branch `ch03-structured-outputs`, PR to main, tag `ch03` (once merged).
