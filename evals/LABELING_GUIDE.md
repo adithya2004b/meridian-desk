@@ -61,7 +61,5 @@ No guessing SKUs, quantities, dates or customer names.
 ### confidence
 - 1.0 on every gold label (it's the answer key). It only matters for model output.
 
-## Review changes (fill in)
-| Email | Field | Draft value | My value | Why |
-|---|---|---|---|---|
-| | | | | |
+## Review changes: 
+none — drafts accepted after review
