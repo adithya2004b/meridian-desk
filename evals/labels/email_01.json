@@ -1,0 +1,27 @@
+{
+  "customer": "Kaveri Engineering Works",
+  "urgency": "normal",
+  "requests": [
+    {
+      "intent": "order",
+      "order_id": null,
+      "line_items": [
+        {
+          "sku": "MS-FST-0220",
+          "description": null,
+          "quantity": 20,
+          "unit": "pack"
+        },
+        {
+          "sku": "MS-BRG-0180",
+          "description": null,
+          "quantity": 100,
+          "unit": null
+        }
+      ],
+      "summary": "New order for fasteners and bearings.",
+      "requested_date": "2026-12-05",
+      "confidence": 1.0
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "customer": "Satpura Mining Supplies",
+  "urgency": "normal",
+  "requests": [
+    {
+      "intent": "order",
+      "order_id": null,
+      "line_items": [
+        {
+          "sku": null,
+          "description": "4-inch stainless steel gate valves",
+          "quantity": 15,
+          "unit": null
+        },
+        {
+          "sku": null,
+          "description": "heavy duty cordless drills",
+          "quantity": 6,
+          "unit": null
+        }
+      ],
+      "summary": "Order stainless gate valves and heavy duty cordless drills for the Satpura site.",
+      "requested_date": null,
+      "confidence": 1.0
+    }
+  ]
+}

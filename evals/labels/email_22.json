@@ -1,0 +1,14 @@
+{
+  "customer": "Everest HVAC Solutions",
+  "urgency": "normal",
+  "requests": [
+    {
+      "intent": "order",
+      "order_id": null,
+      "line_items": [],
+      "summary": "Repeat their last order with double the quantities.",
+      "requested_date": null,
+      "confidence": 1.0
+    }
+  ]
+}

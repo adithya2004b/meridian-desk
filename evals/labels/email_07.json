@@ -1,0 +1,21 @@
+{
+  "customer": "Bluewater Treatment Co.",
+  "urgency": "high",
+  "requests": [
+    {
+      "intent": "order",
+      "order_id": null,
+      "line_items": [
+        {
+          "sku": null,
+          "description": "anti-corrosion coating, 200 L drums",
+          "quantity": 6,
+          "unit": "drum"
+        }
+      ],
+      "summary": "Order 6 drums of anti-corrosion coating, by air, for a shutdown starting 1 December.",
+      "requested_date": "2026-12-01",
+      "confidence": 1.0
+    }
+  ]
+}

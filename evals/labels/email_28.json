@@ -1,0 +1,27 @@
+{
+  "customer": null,
+  "urgency": "high",
+  "requests": [
+    {
+      "intent": "order",
+      "order_id": null,
+      "line_items": [
+        {
+          "sku": null,
+          "description": "6205 bearing, sealed type",
+          "quantity": 25,
+          "unit": "each"
+        },
+        {
+          "sku": null,
+          "description": "1/2 inch hydraulic hose, 350 bar",
+          "quantity": 10,
+          "unit": "each"
+        }
+      ],
+      "summary": "Urgent order for sealed 6205 bearings and 1/2 inch 350 bar hydraulic hoses.",
+      "requested_date": null,
+      "confidence": 1.0
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "customer": "Northgate Construction",
+  "urgency": "normal",
+  "requests": [
+    {
+      "intent": "other",
+      "order_id": "MS-10487",
+      "line_items": [],
+      "summary": "Asks to cancel order MS-10487.",
+      "requested_date": null,
+      "confidence": 1.0
+    }
+  ]
+}

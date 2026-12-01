@@ -1,0 +1,14 @@
+{
+  "customer": "Apex Industries",
+  "urgency": "high",
+  "requests": [
+    {
+      "intent": "complaint",
+      "order_id": "MS-10476",
+      "line_items": [],
+      "summary": "Complains MS-10476 is late; wants arrival date and remedy.",
+      "requested_date": null,
+      "confidence": 1.0
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "customer": "Indus Process Plants",
+  "urgency": "normal",
+  "requests": [
+    {
+      "intent": "status",
+      "order_id": "MS-10495",
+      "line_items": [],
+      "summary": "Asks where order MS-10495 is.",
+      "requested_date": null,
+      "confidence": 1.0
+    }
+  ]
+}

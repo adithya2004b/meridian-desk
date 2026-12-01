@@ -1,0 +1,27 @@
+{
+  "customer": "Orion Electricals",
+  "urgency": "normal",
+  "requests": [
+    {
+      "intent": "order",
+      "order_id": null,
+      "line_items": [
+        {
+          "sku": null,
+          "description": "4-core 2.5 sq mm industrial cable",
+          "quantity": 200,
+          "unit": "metre"
+        },
+        {
+          "sku": null,
+          "description": "heavy duty torque wrenches",
+          "quantity": 12,
+          "unit": null
+        }
+      ],
+      "summary": "Order 4-core cable and heavy duty torque wrenches, delivered before the 10th.",
+      "requested_date": "2026-12-09",
+      "confidence": 1.0
+    }
+  ]
+}
