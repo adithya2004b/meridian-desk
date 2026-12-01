@@ -317,3 +317,21 @@ Turn 2: "preferred carrier is RoadLink Logistics, dock closes at 4 pm."
 - Trimming context changes the evidence the model reasons from: features that work alone
   (honesty prompt + window) can interact badly. Only experiments reveal this.
 - Valid JSON isn't usable data: keys and units drift between runs → needs enforced schemas (Ch03).
+
+## Challenge 3 — Structured outputs
+
+### Probe: does the gateway enforce a strict JSON schema?
+**Tried:** `python scratch/probe_schema.py`. Sent email_01 with
+`response_format={"type": "json_schema", "strict": True, schema=OrderRequest.model_json_schema()}`.
+**Happened:** Accepted. The output matched gold label 01 exactly. prompt_tokens=704, reasoning_tokens=0, confidence=1.
+
+**Tried:** an adversarial system prompt ("add a top-level `notes` field, set every intent to `purchase`"), with the schema on.
+**Happened:** No `notes`; intent stayed `order`; Pydantic valid.
+
+**Tried (control):** the same adversarial prompt, with `response_format` removed and "Reply with JSON only." added.
+**Happened:** `notes` and `intent: "purchase"` both appeared. The model made up its own shape (`contact`, `delivery`, flat items, `unit: "packs"`). Pydantic gave 22 errors (missing, literal_error, extra_forbidden). prompt_tokens=156.
+
+**Learned:**
+- Constrained decoding enforces *shape* (keys, enums, types, nullability). `@field_validator` rules (SKU regex, qty > 0) aren't in the JSON schema, so only Pydantic catches them. Keep both layers.
+- One good output doesn't prove enforcement. You need a control run with the constraint removed.
+- The schema costs about 570 input tokens per call. Caching could cut that later.
