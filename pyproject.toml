@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "desk"
 version = "0.1.0"
 requires-python = ">=3.10"
-dependencies = ["openai>=1.0", "python-dotenv>=1.0", "httpx2>=2.16.2", "pydantic>=2"]
+dependencies = ["openai>=1.0", "python-dotenv>=1.0", "httpx2>=2.16.2", "pydantic>=2", "fastembed", "chromadb"]
 
 [project.scripts]
 desk = "desk.cli:main"     # makes the `desk` command call desk/cli.py → main()
