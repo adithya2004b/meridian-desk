@@ -24,3 +24,8 @@ Estimate = len(text)//4 + 4 per message, checked against reported usage.
 tiktoken considered: exact for known OpenAI models, but adds a dependency and the
 gateway model's tokenizer isn't published. Window trims the request only;
 full history is kept for /save and future summarisation (Ch09).
+
+## D7 — Multi-intent = list of requests (Ch03)
+One email → OrderRequest → requests[], each with exactly one intent, its own order_id,
+line items, date and confidence. Lets each request route to its own handler (Ch11).
+Scoring: per-email multiset of intents → precision/recall (no positional matching).
