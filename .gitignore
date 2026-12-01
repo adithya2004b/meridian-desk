@@ -13,3 +13,4 @@ seed/answer_key.json
 *.swm
 scratch/
 out/
+vectorstore/

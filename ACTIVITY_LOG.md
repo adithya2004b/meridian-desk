@@ -48,3 +48,12 @@
 - Learned: valid JSON is not correct data, the confidence field didn't separate right from wrong, and a 15-email gold set is too small to trust one run.
 - Tests: 100 passing.
 - Git: branch `ch03-structured-outputs`, PR to main, tag `ch03` (once merged).
+
+## 2026-12-01: Challenge 4, naive RAG
+
+- Picked a free local embedding model (fastembed bge-small) and Chroma. Found every policy is under 2000 chars, so the PDF's 500-token chunks would make each doc one chunk; used 800 chars / 80 overlap (26 chunks).
+- Built chunker, idempotent ingest (hash-based, deletes stale chunks), retrieval with --debug, cited answers, and a deterministic check that cited ids were actually retrieved. Wired into `desk ingest` / `desk ask` (--no-docs keeps the old path).
+- Fixed `desk chat` returning exit code 1 after /quit.
+- Break It: exact SKU search misses (its own row ranked 6th of 200), absolute scores aren't thresholdable, vague/noisy top-4, citations prove retrieval not support, table question worked (whole table fit one chunk). Retrieval quality is unmeasured: doc-level hit@4 was 10/10 on easy questions, which is a ceiling, not a score.
+- Tests: 119 passing.
+- Git: branch ch04-naive-rag, PR to main, tag ch04 (once merged).

@@ -71,3 +71,14 @@ flowchart LR
   J --> REP[evals/report.py vs evals/labels]
 ```
 LLM decisions: the extraction itself. Deterministic code: validation, repair routing, batching, scoring.
+
+## Ch4: naive RAG
+```mermaid
+flowchart LR
+  P[data/policies/*.md] --> C[chunk 800 chars / 80 overlap] --> E[fastembed bge-small, local] --> V[(Chroma vectorstore/)]
+  Q[question] --> QE[embed query] --> V --> T[top 4 chunks]
+  T --> L[LLM: answer only from context, cite doc#n] --> A[answer]
+  A --> K[deterministic check: cited ids were retrieved]
+```
+Deterministic: chunking, hashing/upsert, retrieval ranking, citation-id check. LLM: the answer and the "Not in the documents" decision.
+Known gaps: no exact-ID match, fixed top-4 is noisy, no retrieval metric, single-turn only, catalog not indexed.
