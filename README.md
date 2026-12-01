@@ -54,6 +54,9 @@ desk ask "What does Meridian sell?"
 desk ask --model <deployment> "..."
 desk ask --temperature 1 "..."     # some models only accept 1
 ```
+python -m desk.extract data/emails/email_06.txt   # one email -> validated JSON
+python -m desk.batch                              # all emails -> out/results.jsonl
+python -m evals.report                            # accuracy vs evals/labels
 
 ## Chat (Ch02)
 ```bash

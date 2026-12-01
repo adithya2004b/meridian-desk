@@ -1,0 +1,37 @@
+{
+  "customer": "Coastal Marine Services",
+  "urgency": "normal",
+  "requests": [
+    {
+      "intent": "status",
+      "order_id": "MS-10500",
+      "line_items": [],
+      "summary": "Asks when MS-10500 will ship.",
+      "requested_date": null,
+      "confidence": 1.0
+    },
+    {
+      "intent": "order",
+      "order_id": "MS-10500",
+      "line_items": [
+        {
+          "sku": null,
+          "description": "heat resistant gloves, size L",
+          "quantity": 10,
+          "unit": null
+        }
+      ],
+      "summary": "Add 10 pairs of heat resistant gloves, size L, to MS-10500 if not shipped.",
+      "requested_date": null,
+      "confidence": 1.0
+    },
+    {
+      "intent": "complaint",
+      "order_id": "MS-10455",
+      "line_items": [],
+      "summary": "Thinks the invoice for MS-10455 is wrong; wants a call from accounts.",
+      "requested_date": null,
+      "confidence": 1.0
+    }
+  ]
+}

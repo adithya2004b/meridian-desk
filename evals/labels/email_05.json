@@ -1,0 +1,21 @@
+{
+  "customer": "Ganga Auto Components",
+  "urgency": "normal",
+  "requests": [
+    {
+      "intent": "return",
+      "order_id": "MS-10277",
+      "line_items": [
+        {
+          "sku": null,
+          "description": "2-inch stainless gate valves",
+          "quantity": 19,
+          "unit": null
+        }
+      ],
+      "summary": "Return 19 opened, uninstalled 2-inch stainless gate valves; wants RMA and refund amount.",
+      "requested_date": null,
+      "confidence": 1.0
+    }
+  ]
+}

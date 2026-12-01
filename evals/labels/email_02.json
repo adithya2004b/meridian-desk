@@ -1,0 +1,27 @@
+{
+  "customer": "Northgate Construction",
+  "urgency": "low",
+  "requests": [
+    {
+      "intent": "order",
+      "order_id": null,
+      "line_items": [
+        {
+          "sku": null,
+          "description": "2-inch brass valves",
+          "quantity": 40,
+          "unit": null
+        },
+        {
+          "sku": null,
+          "description": "large nitrile gloves",
+          "quantity": 2,
+          "unit": "box"
+        }
+      ],
+      "summary": "Order 2-inch brass valves and large nitrile gloves.",
+      "requested_date": null,
+      "confidence": 1.0
+    }
+  ]
+}

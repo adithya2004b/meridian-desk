@@ -317,3 +317,76 @@ Turn 2: "preferred carrier is RoadLink Logistics, dock closes at 4 pm."
 - Trimming context changes the evidence the model reasons from: features that work alone
   (honesty prompt + window) can interact badly. Only experiments reveal this.
 - Valid JSON isn't usable data: keys and units drift between runs → needs enforced schemas (Ch03).
+
+## Challenge 3 — Structured outputs
+
+### Probe: does the gateway enforce a strict JSON schema?
+**Tried:** `python scratch/probe_schema.py`. Sent email_01 with
+`response_format={"type": "json_schema", "strict": True, schema=OrderRequest.model_json_schema()}`.
+**Happened:** Accepted. The output matched gold label 01 exactly. prompt_tokens=704, reasoning_tokens=0, confidence=1.
+
+**Tried:** an adversarial system prompt ("add a top-level `notes` field, set every intent to `purchase`"), with the schema on.
+**Happened:** No `notes`; intent stayed `order`; Pydantic valid.
+
+**Tried (control):** the same adversarial prompt, with `response_format` removed and "Reply with JSON only." added.
+**Happened:** `notes` and `intent: "purchase"` both appeared. The model made up its own shape (`contact`, `delivery`, flat items, `unit: "packs"`). Pydantic gave 22 errors (missing, literal_error, extra_forbidden). prompt_tokens=156.
+
+**Learned:**
+- Constrained decoding enforces *shape* (keys, enums, types, nullability). `@field_validator` rules (SKU regex, qty > 0) aren't in the JSON schema, so only Pydantic catches them. Keep both layers.
+- One good output doesn't prove enforcement. You need a control run with the constraint removed.
+- The schema costs about 570 input tokens per call. Caching could cut that later.
+
+### Batch run: all 30 emails
+**Tried:** `python -m desk.batch`
+**Happened:** 30 ok, 0 repaired, 0 needs_review. in=28,984 out=5,295 tokens, $0.133 ($0.0044/email), mean latency 2.41s.
+**Predicted:** 2 needs_review, 4 repairs, ~$0.15. Actual cost was lower because output averaged ~176 tokens, not 225.
+**Learned:** Strict mode gives 100% valid *shape*, so the repair loop never fired. Validity says nothing about correctness; that needs the accuracy report.
+
+## Ch03 M6 — Review changes
+
+| Email | Field | Decision | Reason |
+|---|---|---|---|
+| email_04 | line_items | Added 40 brass ball valves | The complaint names a specific product and quantity. |
+| email_04 | urgency | Kept high | Repeated issue and plant shutdown impact. |
+| email_05 | requests | Merge into one return request | Multiple questions about the same return are one request. |
+
+### Rules adopted
+- A complaint carries line items when the email names products and quantities.
+- High urgency: explicit urgency words, a deadline within ~3 days, or stated operational impact (e.g. shutdown or production line down).
+- Several questions with the same intent about the same order/products are ONE request. Split only when intent or subject differs.
+
+### Accuracy report (15 gold emails)
+**Tried:** `python -m desk.batch` then `python -m evals.report`.
+**Happened (run 1):** 30/30 ok, 0 repairs. urgency 14/15, n_requests 14/15, intent precision 18/19, line-item precision 16/17. order_id, date, qty and unit were 100%. Recall 100%: every error was *over-extraction*.
+Mean confidence 0.99 on correct vs 1.00 on wrong requests (n=2).
+
+**Review of the disagreements:**
+- email_04 items: my gold label was wrong. The email names "40 brass ball valves", so the model was faithful.
+- email_04 urgency: my guide said "angry complaint = high", but the schema/prompt said "explicit". The spec disagreed with itself. New rule: high = explicit urgency words, a deadline within ~3 days, or stated operational impact.
+- email_05: the model split one return (RMA + refund question) into two requests. The prompt did not say what one request is. New rule: the same intent about the same order/products is ONE request.
+
+**Happened (run 2, after the fixes):** urgency 15/15, n_requests 15/15, intent P/R 100%. But requested_date 17/18 and line items 16/17: email_02 and email_07 now differ. NOT INVESTIGATED. Could be a prompt regression or sampling noise (temperature fixed at 1); I did not repeat the run to measure variance.
+
+**Learned:**
+- Valid JSON is not correct data: 30/30 valid, yet accuracy needed measuring separately.
+- Gold labels have bugs too; 2 of the 3 disagreements were spec/label problems, not model errors.
+- The gold set is tiny: one line item is ~6 points, so a single-run difference of one item is within noise.
+- Fixing the prompt after seeing the gold results is partly tuning on the test set.
+- Self-reported confidence did not separate right from wrong. Don't route review on it.
+
+### Break It: SKUs for products described in words
+**Tried:** `python scratch/break_skus.py`. Part A counted SKUs in the guarded batch. Part B re-ran the 9 gold emails that describe products in words, with a prompt that says "Always provide a sku for every item" and no null option, then checked results against `data/catalog.csv`.
+**Happened:** Guarded run: 25 of 29 line items have no SKU; the 4 SKUs that customers wrote are all in the catalog. Unguarded run: all 14 word-described items came back `sku: "UNKNOWN"`. Invented SKUs: 0.
+**Not reproduced:** the model did not fabricate SKUs here. One model, 14 items, no adversarial prompt, so this is weak evidence, not a guarantee.
+**Learned:**
+- Give a schema an honest "unknown" (null). A required string pushes models toward fabrication or sentinel strings.
+- A sentinel like "UNKNOWN" would pass a plain `str` type; only the SKU-regex validator rejects it.
+- Extraction can't resolve "2-inch brass valve" to a SKU. That needs catalog access (Ch4+).
+
+### Key takeaways (Ch3)
+1. Strict structured output guarantees shape, never truth; keep Pydantic for meaning.
+2. Prove a constraint with a control run, not one good output.
+3. Repair only validation errors; refusals/truncation go to review; outages are not review items.
+4. Measure accuracy with gold labels, and expect label/spec bugs too (2 of 3 disagreements were mine).
+5. Self-reported confidence did not separate right from wrong.
+6. Tiny gold set + temperature 1 means single-run differences are noise; run more than once.

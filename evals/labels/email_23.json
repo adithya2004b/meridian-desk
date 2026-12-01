@@ -1,0 +1,35 @@
+{
+  "customer": "Pioneer Agro Equipment",
+  "urgency": "normal",
+  "requests": [
+    {
+      "intent": "order",
+      "order_id": null,
+      "line_items": [
+        {
+          "sku": null,
+          "description": "M12 zinc hex bolts",
+          "quantity": 30,
+          "unit": "pack"
+        },
+        {
+          "sku": null,
+          "description": "1 horsepower centrifugal pumps",
+          "quantity": 2,
+          "unit": null
+        }
+      ],
+      "summary": "Order M12 zinc hex bolts and 1 HP centrifugal pumps; hold the bolts if pumps are out of stock.",
+      "requested_date": null,
+      "confidence": 1.0
+    },
+    {
+      "intent": "other",
+      "order_id": null,
+      "line_items": [],
+      "summary": "Asks for a credit limit increase.",
+      "requested_date": null,
+      "confidence": 1.0
+    }
+  ]
+}

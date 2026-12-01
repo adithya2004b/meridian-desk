@@ -1,0 +1,21 @@
+{
+  "customer": "Deccan Fabricators",
+  "urgency": "normal",
+  "requests": [
+    {
+      "intent": "other",
+      "order_id": null,
+      "line_items": [
+        {
+          "sku": "MS-VLV-0200",
+          "description": null,
+          "quantity": 340,
+          "unit": null
+        }
+      ],
+      "summary": "Asks for the discount and total for 340 units of MS-VLV-0200.",
+      "requested_date": null,
+      "confidence": 1.0
+    }
+  ]
+}

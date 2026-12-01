@@ -1,0 +1,14 @@
+{
+  "customer": null,
+  "urgency": "normal",
+  "requests": [
+    {
+      "intent": "status",
+      "order_id": null,
+      "line_items": [],
+      "summary": "Asks where their pending orders are (no order IDs given).",
+      "requested_date": null,
+      "confidence": 1.0
+    }
+  ]
+}

@@ -12,3 +12,4 @@ seed/answer_key.json
 *.swo
 *.swm
 scratch/
+out/
