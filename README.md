@@ -65,12 +65,31 @@ desk ask "return window for opened items?" --retriever hybrid
 desk ask "return window for opened items?" --retriever hybrid --rerank
 ```
 
-## Chat (Ch02)
+## Chat (Ch02 + Ch05)
 ```bash
-desk chat                     # interactive, streams replies
-desk chat --pin-first         # never drop the first exchange
-desk chat < script.txt        # scripted: one line = one turn
+# General interactive chat (default)
+desk chat
+
+# General chat: preserve the first exchange
+desk chat --pin-first
+
+# Conversational RAG using policy documents
+desk chat --rag
+
+# Conversational RAG with hybrid retrieval
+desk chat --rag --retriever hybrid
+
+# Conversational RAG with hybrid retrieval and reranking
+desk chat --rag --retriever hybrid --rerank
+
+# RAG chat with retrieved chunks and scores
+desk chat --rag --debug
+
+# Scripted general chat
+desk chat < script.txt
 ```
+When --rag is enabled, Desk uses conversation history to rewrite follow-up questions into standalone retrieval queries. It retrieves relevant policy chunks, generates an answer using the original question, and falls back to the original query if rewriting fails.
+
 | Command | Effect |
 |---|---|
 | `/reset` | clear history (session cost totals are kept) |

@@ -59,11 +59,14 @@ def answer(
     sleep: Callable[[float], None] = time.sleep,
     log: Callable[[str], None] = lambda m: print(m, file=sys.stderr),
     retriever=None,
+    retrieval_query: str | None = None,
 ) -> RagAnswer:
+    search_query = retrieval_query or question
+
     hits = (
-        retriever.retrieve(question, k=k)
+        retriever.retrieve(search_query, k=k)
         if retriever is not None
-        else retrieve(store, embedder, question, k)
+        else retrieve(store, embedder, search_query, k)
     )
     messages = build_messages(question, hits)
     start = time.perf_counter()

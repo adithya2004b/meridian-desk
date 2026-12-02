@@ -103,3 +103,41 @@ def test_answer_uses_supplied_hybrid_retriever():
     assert retriever.called
     assert result.hits[0].id == "returns.md#1"
     assert result.bad_citations == []
+
+
+def test_answer_uses_rewritten_query_for_retrieval_but_original_for_answer():
+    class RecordingRetriever:
+        def __init__(self):
+            self.received_query = None
+
+        def retrieve(self, question, k):
+            self.received_query = question
+            return [
+                Hit(
+                    "returns.md#1",
+                    "returns.md",
+                    "Opened electronics cannot be returned.",
+                    0.032,
+                )
+            ]
+
+    retriever = RecordingRetriever()
+    client = FakeClient("Opened electronics cannot be returned. [returns.md#1]")
+
+    answer(
+        client,
+        "m",
+        FakeStore(),
+        FakeEmbedder(),
+        "What about opened electronics?",
+        retriever=retriever,
+        retrieval_query="return policy for opened electronics",
+        sleep=lambda s: None,
+        log=lambda m: None,
+    )
+
+    assert retriever.received_query == "return policy for opened electronics"
+
+    answer_prompt = client.calls[0]["messages"][1]["content"]
+    assert "Question: What about opened electronics?" in answer_prompt
+    assert "return policy for opened electronics" not in answer_prompt
