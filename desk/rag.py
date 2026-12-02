@@ -91,6 +91,7 @@ def run_rag(
     debug: bool = False,
     k: int = TOP_K,
     retrieval_method: str = "dense",
+    rerank: bool = False,
 ) -> int:
     """Retrieve, answer, print. Lets LLMCallFailed / openai errors propagate to the caller."""
     from desk.llm import make_client
@@ -108,9 +109,28 @@ def run_rag(
 
     if retrieval_method == "hybrid":
         from desk.hybrid import HybridRetriever
+
         retriever = HybridRetriever(store, embedder, candidate_k=20)
+
+        if rerank:
+            from fastembed.rerank.cross_encoder import TextCrossEncoder
+            from desk.rerank import RerankingRetriever
+
+            model = TextCrossEncoder(
+                model_name="Xenova/ms-marco-MiniLM-L-6-v2"
+            )
+
+            retriever = RerankingRetriever(
+                retriever,
+                model,
+                candidate_k=20,
+            )
+
     elif retrieval_method != "dense":
         raise ValueError(f"Unknown retrieval method: {retrieval_method}")
+
+    elif rerank:
+        raise ValueError("Reranking requires hybrid retrieval")
 
     # Generate the answer using the selected retriever
     r = answer(

@@ -148,6 +148,11 @@ def main(argv: list[str] | None = None) -> int:
         default="dense",
         help="Retrieval strategy (default: dense)",
     )
+    p_ask.add_argument(
+    "--rerank",
+    action="store_true",
+    help="Rerank hybrid retrieval candidates using a cross-encoder.",
+    )
 
     sub.add_parser("ingest", help="Index data/policies into the local vector store")
 
@@ -174,8 +179,17 @@ def main(argv: list[str] | None = None) -> int:
         try:
             if not args.no_docs:
                 from desk.rag import run_rag      # lazy: keeps `chat` and --no-docs startup fast
-                return run_rag(settings, args.model or settings.model, args.question,
-                               debug=args.debug, retrieval_method=args.retriever,)
+                if args.rerank and args.retriever != "hybrid":
+                    print("--rerank requires --retriever hybrid", file=sys.stderr)
+                    return 2
+                return run_rag(
+                    settings,
+                    args.model or settings.model,
+                    args.question,
+                    debug=args.debug,
+                    retrieval_method=args.retriever,
+                    rerank=args.rerank,
+           )
             reply = ask(make_client(settings), args.model or settings.model, args.question,
                         temperature=args.temperature)
         except LLMCallFailed as exc:

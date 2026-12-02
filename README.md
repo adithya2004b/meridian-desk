@@ -62,6 +62,7 @@ desk ask "..." --debug                     # also print retrieved chunks and sco
 desk ask "..." --no-docs                   # plain model answer, no retrieval (Ch1 behaviour)
 desk ask "return window for opened items?" --retriever dense
 desk ask "return window for opened items?" --retriever hybrid
+desk ask "return window for opened items?" --retriever hybrid --rerank
 ```
 
 ## Chat (Ch02)
@@ -100,10 +101,16 @@ python -m evals.retrieval --retriever dense
 # Hybrid retrieval and save its report separately
 python -m evals.retrieval --retriever hybrid \
     --output evals/results/hybrid.json
+
+# Hybrid retrieval with cross-encoder reranking
+python -m evals.retrieval --retriever hybrid --rerank \
+    --output evals/results/hybrid_reranked.json
 ```
-    
+
 Hybrid retrieval combines BM25 keyword search and dense vector search
 using Reciprocal Rank Fusion (RRF).
+
+Optional cross-encoder reranking scores the hybrid candidates for relevance and promotes the best matches to the top of the results.
 
 Evaluation reports are saved in `evals/results/`.
 

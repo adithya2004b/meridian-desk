@@ -126,7 +126,14 @@ def main(argv: list[str] | None = None) -> int:
         default="dense",
         help="Retrieval strategy to evaluate (default: dense).",
     )
+    parser.add_argument(
+        "--rerank",
+        action="store_true",
+        help="Rerank hybrid candidates using a cross-encoder.",
+    )
     args = parser.parse_args(argv)
+    if args.rerank and args.retriever != "hybrid":
+        parser.error("--rerank requires --retriever hybrid")
 
     if not args.gold.exists():
         print(f"Golden dataset not found: {args.gold}", file=sys.stderr)
@@ -167,17 +174,32 @@ def main(argv: list[str] | None = None) -> int:
     if args.retriever == "hybrid":
         from desk.hybrid import HybridRetriever
 
-        hybrid = HybridRetriever(
+        retriever = HybridRetriever(
             store,
             embedder,
             candidate_k=20,
         )
 
+        if args.rerank:
+            from fastembed.rerank.cross_encoder import TextCrossEncoder
+            from desk.rerank import RerankingRetriever
+
+            model = TextCrossEncoder(
+                model_name="Xenova/ms-marco-MiniLM-L-6-v2"
+            )
+
+            retriever = RerankingRetriever(
+                retriever,
+                model,
+                candidate_k=20,
+            )
+
         def search(question: str, k: int) -> list[str]:
             return [
                 hit.id
-                for hit in hybrid.retrieve(question, k=k)
+                for hit in retriever.retrieve(question, k=k)
             ]
+
     else:
         def search(question: str, k: int) -> list[str]:
             return [
@@ -186,7 +208,11 @@ def main(argv: list[str] | None = None) -> int:
             ]
 
     report = evaluate(golden, search, k=K)
-    report["retriever"] = args.retriever
+    report["retriever"] = (
+        f"{args.retriever}+rerank"
+        if args.rerank
+        else args.retriever
+    )
     print(render(report))
 
     if args.output:
