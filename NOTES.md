@@ -477,3 +477,24 @@ original query is retained.
 - Retrieval ablation table: outstanding.
 - Broader policy supersession handling: not generalized beyond the
   explicitly configured relationship.
+
+## Challenge 5: Retrieval ablation
+
+The following experiments use the same 40-question golden retrieval set.
+
+| Configuration | Policy filter | Recall@5 | MRR |
+|---|---|---:|---:|
+| Dense | Off | 0.950 | 0.845 |
+| Hybrid | Off | 0.975 | 0.885 |
+| Hybrid + reranking | Off | 1.000 | 0.946 |
+| Dense | On | 0.925 | 0.833 |
+| Hybrid | On | 0.925 | 0.848 |
+| Hybrid + reranking | On | 1.000 | 0.958 |
+
+### Findings
+
+- Hybrid retrieval improves over dense retrieval without policy filtering.
+- Cross-encoder reranking gives the strongest retrieval improvement.
+- Policy filtering reduces Recall@5 for dense and hybrid configurations.
+- Hybrid + reranking retains 1.000 Recall@5 with policy filtering.
+- The best configuration achieves MRR 0.958.
