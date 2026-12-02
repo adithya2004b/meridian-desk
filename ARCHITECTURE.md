@@ -132,3 +132,48 @@ they are not a general-purpose policy versioning engine.
 **Evaluation:** `evals/retrieval.py` measures Recall@5 and MRR against the
 40-question golden set. Retrieval metrics do not establish answer
 faithfulness; answer-level evaluation and ablation remain separate work.
+
+```markdown
+## Ch06: tool calling
+
+```mermaid
+flowchart TD
+    U[User question] --> CLI[cli.py: desk chat --tools]
+    CLI --> TC[tool_calling.py: run_tool_calling]
+    TC --> API[Azure Responses API]
+    API -->|Final answer| A[Display answer]
+    API -->|Function calls| V[Pydantic argument validation]
+    V --> D{Tool dispatcher}
+    D --> O[get_order: SQLite]
+    D --> C[search_catalog: CSV]
+    D --> S[check_stock: CSV]
+    D --> M[calculate: safe AST evaluator]
+    D --> P[search_policies: Ch05 retriever]
+    O & C & S & M & P --> R[Structured tool result]
+    R --> TC
+```
+**Tool definitions:** tool_calling.py defines the five function tools
+with JSON parameter schemas and descriptions. The definitions are adapted
+to the flat function schema expected by the Responses API.
+
+**Execution:** run_tool_calling sends the conversation input and tool
+definitions to the model. When the model requests tools, Desk validates
+each call's arguments with Pydantic and dispatches it to the corresponding
+Python function. Every result is returned using its function call ID.
+The model can then use those results to produce an answer or request
+another round of tools.
+
+Multiple function calls in one model response are supported. The loop
+allows at most 8 tool-call rounds.
+
+**Tool boundaries:**
+- get_order reads the SQLite database in read-only mode.
+- search_catalog and check_stock read the product catalog.
+- calculate uses a restricted Python AST evaluator; it does not use
+  eval().
+- search_policies reuses the Ch05 dense policy retrieval pipeline.
+- execute_tool validates arguments, handles tool errors and logs the
+  tool name, arguments, round, status and execution duration.
+
+CLI: --tools enables tool-calling chat. It is mutually exclusive
+with --rag, so the two modes cannot be enabled together.

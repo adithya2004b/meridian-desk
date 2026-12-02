@@ -241,3 +241,74 @@ def test_rag_chat_falls_back_when_query_rewrite_fails(monkeypatch, capsys):
 
     assert "query rewriting failed" in error_output
     assert "Using the original question for retrieval" in error_output
+
+def test_tool_chat_passes_policy_retriever_to_tool_engine(monkeypatch, capsys):
+    """Tool chat should initialize retrieval and pass it to the tool engine."""
+    from desk import tool_calling
+
+    inputs = iter([
+        "Where is order MS-10001?",
+        "/quit",
+    ])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(inputs))
+
+    client = object()
+    monkeypatch.setattr("desk.llm.make_client", lambda settings: client)
+
+    class FakeStore:
+        def count(self):
+            return 50
+
+    class FakeEmbedder:
+        pass
+
+    monkeypatch.setattr("desk.vectorstore.ChromaStore", FakeStore)
+    monkeypatch.setattr("desk.vectorstore.FastEmbedder", FakeEmbedder)
+
+    tool_calls = []
+
+    def fake_run_tool_calling(client_arg, model, messages, *, retriever=None):
+        tool_calls.append({
+            "client": client_arg,
+            "model": model,
+            "messages": messages,
+            "retriever": retriever,
+        })
+        return SimpleNamespace(
+            text="Order MS-10001 has been delivered.",
+            input_tokens=12,
+            output_tokens=7,
+            latency_s=0.3,
+        )
+
+    monkeypatch.setattr(
+        tool_calling,
+        "run_tool_calling",
+        fake_run_tool_calling,
+    )
+
+    settings = SimpleNamespace(
+        context_token_limit=10000,
+        price_in_per_1m=None,
+        price_out_per_1m=None,
+    )
+
+    result = cli.run_chat(settings, "test-model", tools=True)
+
+    assert result == 0
+    assert len(tool_calls) == 1
+
+    call = tool_calls[0]
+    assert call["client"] is client
+    assert call["model"] == "test-model"
+    assert isinstance(call["retriever"], cli.DensePolicyRetriever)
+    assert call["messages"][-1] == {
+        "role": "user",
+        "content": "Where is order MS-10001?",
+    }
+    assert call["messages"][0]["content"] == cli.TOOL_SYSTEM_PROMPT
+
+    output = capsys.readouterr().out
+    assert "tool-calling chat" in output
+    assert "Order MS-10001 has been delivered." in output
+    assert "in=12 out=7" in output

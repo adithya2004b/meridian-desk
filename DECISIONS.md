@@ -119,3 +119,20 @@ the actual chunk text. Re-embedding unchanged text would waste time.
 
 **Trade-off:** The ingestion path must keep text changes and metadata
 changes separate and test both cases.
+
+## D17 — Use the Responses API for tool calling (Ch06)
+
+**Decision:** Use `client.responses.create()` for the tool-calling
+workflow. Keep conversation input under application control and return
+tool results through `function_call_output` items. Convert the shared
+function definitions to the flat schema expected by the Responses API.
+
+**Why:** The configured Azure AI Foundry deployment rejected function
+tools through the Chat Completions endpoint. A direct Responses API
+request succeeded, and the tool-calling workflow worked through that
+endpoint.
+
+**Trade-off:** The project now uses Responses API for tool calling while
+the existing non-tool chat and RAG paths retain their Chat Completions
+implementation. Tool schema formats and request handling are API-specific.
+Compatibility must be verified against the configured provider and model.
