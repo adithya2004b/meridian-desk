@@ -53,22 +53,43 @@ read `data/`, and must never see the answers they are evaluated against.
 desk ask "What does Meridian sell?"
 desk ask --model <deployment> "..."
 desk ask --temperature 1 "..."     # some models only accept 1
-```
 python -m desk.extract data/emails/email_06.txt   # one email -> validated JSON
 python -m desk.batch                              # all emails -> out/results.jsonl
 python -m evals.report                            # accuracy vs evals/labels
-
 desk ingest                                # index data/policies into vectorstore/ (idempotent)
 desk ask "return window for opened items?" # answer from the policies, with [doc#n] citations
 desk ask "..." --debug                     # also print retrieved chunks and scores
 desk ask "..." --no-docs                   # plain model answer, no retrieval (Ch1 behaviour)
-
-## Chat (Ch02)
-```bash
-desk chat                     # interactive, streams replies
-desk chat --pin-first         # never drop the first exchange
-desk chat < script.txt        # scripted: one line = one turn
+desk ask "return window for opened items?" --retriever dense
+desk ask "return window for opened items?" --retriever hybrid
+desk ask "return window for opened items?" --retriever hybrid --rerank
 ```
+
+## Chat (Ch02 + Ch05)
+```bash
+# General interactive chat (default)
+desk chat
+
+# General chat: preserve the first exchange
+desk chat --pin-first
+
+# Conversational RAG using policy documents
+desk chat --rag
+
+# Conversational RAG with hybrid retrieval
+desk chat --rag --retriever hybrid
+
+# Conversational RAG with hybrid retrieval and reranking
+desk chat --rag --retriever hybrid --rerank
+
+# RAG chat with retrieved chunks and scores
+desk chat --rag --debug
+
+# Scripted general chat
+desk chat < script.txt
+```
+When --rag is enabled, Desk uses conversation history to rewrite follow-up questions into standalone retrieval queries. It retrieves relevant policy chunks, generates an answer using the original question, and falls back to the original query if rewriting fails.
+
 | Command | Effect |
 |---|---|
 | `/reset` | clear history (session cost totals are kept) |
@@ -88,6 +109,49 @@ estimated tokens sent, exchanges dropped by the sliding window, and session tota
 | 3 | transient failure persisted after 3 attempts |
 | 4 | request rejected (400/401/404), not retried |
 
+## Retrieval evaluation (Ch05)
+
+Run the 40-question golden retrieval evaluation:
+
+```bash
+# Dense retrieval with policy filtering
+python -m evals.retrieval --retriever dense \
+    --output evals/results/policy_filtered_dense.json
+
+# Hybrid retrieval with policy filtering
+python -m evals.retrieval --retriever hybrid \
+    --output evals/results/policy_filtered_hybrid.json
+
+# Hybrid retrieval with cross-encoder reranking
+python -m evals.retrieval --retriever hybrid --rerank \
+    --output evals/results/policy_filtered_hybrid_reranked.json
+```
+
+Hybrid retrieval combines BM25 keyword search and dense vector search
+using Reciprocal Rank Fusion (RRF). Cross-encoder reranking scores the
+candidate question-chunk pairs and improves their final ordering.
+
+Policy filtering applies the known opened-items policy precedence rules
+before the final ranking. It preserves the older Returns Policy for
+unopened items and other provisions outside the newer policy's scope.
+
+### Latest policy-filtered results
+
+| Configuration | Recall@5 | MRR |
+|---|---:|---:|
+| Dense | 0.925 | 0.833 |
+| Hybrid | 0.925 | 0.848 |
+| Hybrid + reranking | **1.000** | **0.958** |
+
+The hybrid + reranking configuration retrieved a relevant chunk in the
+top five for all 40 questions.
+
+These are retrieval metrics, not answer-faithfulness scores. The separate
+LLM-judged answer-faithfulness evaluation and retrieval ablation remain
+to be completed.
+
+Evaluation reports are saved in `evals/results/`.
+
 ## Tests
 ```bash
 pytest -q        # no network, no API cost
@@ -95,3 +159,24 @@ pytest -q        # no network, no API cost
 
 ## Project docs
 `ARCHITECTURE.md` · `DECISIONS.md` · `NOTES.md` (experiments and Break It) · `ACTIVITY_LOG.md`
+
+## Challenge 5: Retrieval ablation
+
+The following experiments use the same 40-question golden retrieval set.
+
+| Configuration | Policy filter | Recall@5 | MRR |
+|---|---|---:|---:|
+| Dense | Off | 0.950 | 0.845 |
+| Hybrid | Off | 0.975 | 0.885 |
+| Hybrid + reranking | Off | 1.000 | 0.946 |
+| Dense | On | 0.925 | 0.833 |
+| Hybrid | On | 0.925 | 0.848 |
+| Hybrid + reranking | On | 1.000 | 0.958 |
+
+### Findings
+
+- Hybrid retrieval improves over dense retrieval without policy filtering.
+- Cross-encoder reranking gives the strongest retrieval improvement.
+- Policy filtering reduces Recall@5 for dense and hybrid configurations.
+- Hybrid + reranking retains 1.000 Recall@5 with policy filtering.
+- The best configuration achieves MRR 0.958.

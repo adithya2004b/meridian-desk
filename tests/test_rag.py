@@ -68,3 +68,76 @@ def test_answer_wires_retrieval_into_the_prompt_and_reports_usage():
 def test_debug_output_lists_ids_and_scores():
     out = format_debug(retrieve(FakeStore(), FakeEmbedder(), "q", k=2))
     assert "returns.md#1" in out and "score=1.000" in out
+
+def test_answer_uses_supplied_hybrid_retriever():
+    class FakeHybridRetriever:
+        def __init__(self):
+            self.called = False
+
+        def retrieve(self, question, k):
+            self.called = True
+            return [
+                Hit(
+                    "returns.md#1",
+                    "returns.md",
+                    "Returns within 14 days.",
+                    0.032,
+                )
+            ]
+
+    retriever = FakeHybridRetriever()
+    client = FakeClient("14 days [returns.md#1]")
+
+    result = answer(
+        client,
+        "m",
+        FakeStore(),
+        FakeEmbedder(),
+        "return window?",
+        k=2,
+        retriever=retriever,
+        sleep=lambda s: None,
+        log=lambda m: None,
+    )
+
+    assert retriever.called
+    assert result.hits[0].id == "returns.md#1"
+    assert result.bad_citations == []
+
+
+def test_answer_uses_rewritten_query_for_retrieval_but_original_for_answer():
+    class RecordingRetriever:
+        def __init__(self):
+            self.received_query = None
+
+        def retrieve(self, question, k):
+            self.received_query = question
+            return [
+                Hit(
+                    "returns.md#1",
+                    "returns.md",
+                    "Opened electronics cannot be returned.",
+                    0.032,
+                )
+            ]
+
+    retriever = RecordingRetriever()
+    client = FakeClient("Opened electronics cannot be returned. [returns.md#1]")
+
+    answer(
+        client,
+        "m",
+        FakeStore(),
+        FakeEmbedder(),
+        "What about opened electronics?",
+        retriever=retriever,
+        retrieval_query="return policy for opened electronics",
+        sleep=lambda s: None,
+        log=lambda m: None,
+    )
+
+    assert retriever.received_query == "return policy for opened electronics"
+
+    answer_prompt = client.calls[0]["messages"][1]["content"]
+    assert "Question: What about opened electronics?" in answer_prompt
+    assert "return policy for opened electronics" not in answer_prompt

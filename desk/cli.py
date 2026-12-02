@@ -34,12 +34,75 @@ def temperature_arg(value: str) -> float:
         raise argparse.ArgumentTypeError("temperature must be between 0 and 2")
     return t
 
-def run_chat(settings, model: str, *, pin_first: bool = False) -> int:
+
+def run_chat(
+    settings,
+    model: str,
+    *,
+    pin_first: bool = False,
+    rag: bool = False,
+    retrieval_method: str = "dense",
+    rerank: bool = False,
+    debug: bool = False,
+) -> int:
+    from desk.llm import make_client
+
     client = make_client(settings)
-    convo = Conversation(system_prompt=SYSTEM_PROMPT)
-    print(f"Desk chat. {HELP}\n")
+
+    if rag:
+        from desk.rag import SYSTEM_PROMPT as RAG_SYSTEM_PROMPT
+        from desk.vectorstore import ChromaStore, FastEmbedder
+
+        from desk.query_rewrite import rewrite_query
+        from desk.rag import answer as rag_answer
+
+        if rerank and retrieval_method != "hybrid":
+            print("--rerank requires --retriever hybrid", file=sys.stderr)
+            return 2
+
+        store = ChromaStore()
+
+        if store.count() == 0:
+            print("vector store is empty. Run: desk ingest", file=sys.stderr)
+            return 2
+
+        embedder = FastEmbedder()
+        retriever = None
+
+        if retrieval_method == "hybrid":
+            from desk.hybrid import HybridRetriever
+
+            retriever = HybridRetriever(store, embedder, candidate_k=20)
+
+            if rerank:
+                from fastembed.rerank.cross_encoder import TextCrossEncoder
+                from desk.rerank import RerankingRetriever
+
+                cross_encoder = TextCrossEncoder(
+                    model_name="Xenova/ms-marco-MiniLM-L-6-v2"
+                )
+
+                retriever = RerankingRetriever(
+                    retriever,
+                    cross_encoder,
+                    candidate_k=20,
+                )
+
+        elif retrieval_method != "dense":
+            raise ValueError(f"Unknown retrieval method: {retrieval_method}")
+
+        chat_system_prompt = RAG_SYSTEM_PROMPT
+    else:
+        chat_system_prompt = SYSTEM_PROMPT
+
+    convo = Conversation(system_prompt=chat_system_prompt)
+
+    mode = "RAG chat" if rag else "chat"
+    print(f"Desk {mode}. {HELP}\n")
+
     total_in = total_out = turns_done = 0
     total_cost = 0.0
+
     while True:
         try:
             text = input("you> ").strip()
@@ -50,17 +113,22 @@ def run_chat(settings, model: str, *, pin_first: bool = False) -> int:
         if not text:
             continue
 
-        if text == '"""':                          # multi-line block until the next """
+        if text == '"""':
             lines = []
+
             while True:
                 try:
                     line = input()
                 except EOFError:
                     break
+
                 if line.strip() == '"""':
                     break
+
                 lines.append(line)
+
             text = "\n".join(lines).strip()
+
             if not text:
                 continue
 
@@ -81,7 +149,7 @@ def run_chat(settings, model: str, *, pin_first: bool = False) -> int:
                     print(f"(saved {len(convo.turns) // 2} exchanges to {path})\n")
 
                 elif cmd == "/load" and arg:
-                    convo = load_session(arg, system_prompt=SYSTEM_PROMPT)
+                    convo = load_session(arg, system_prompt=chat_system_prompt)
                     print(f"(loaded {len(convo.turns) // 2} exchanges from '{arg}')\n")
 
                 else:
@@ -93,42 +161,145 @@ def run_chat(settings, model: str, *, pin_first: bool = False) -> int:
             continue
 
         convo.add_user(text)
-        started = False
-
-        def show(piece: str) -> None:
-            nonlocal started            
-            if not started:
-                print("desk> ", end="")
-                started = True
-            print(piece, end="", flush=True)
 
         try:
-            to_send, dropped, est = convo.windowed_messages(settings.context_token_limit, pin_first=pin_first)
-            reply = stream_complete(client, model, to_send, on_text=show)
+            to_send, dropped, est = convo.windowed_messages(
+                settings.context_token_limit,
+                pin_first=pin_first,
+            )
+
+            if rag:
+                # Exclude the system prompt and the latest pending user question.
+                history = to_send[1:-1]
+
+                rewrite_input_tokens = 0
+                rewrite_output_tokens = 0
+                rewrite_latency = 0.0
+
+                try:
+                    rewrite = rewrite_query(
+                        client,
+                        model,
+                        text,
+                        history=history,
+                    )
+
+                    retrieval_query = rewrite.query
+                    rewrite_input_tokens = rewrite.input_tokens
+                    rewrite_output_tokens = rewrite.output_tokens
+                    rewrite_latency = rewrite.latency_s
+
+                except LLMCallFailed as exc:
+                    retrieval_query = text
+                    print(
+                        f"WARNING: query rewriting failed after {exc.attempts} attempts. "
+                        "Using the original question for retrieval.",
+                        file=sys.stderr,
+                    )
+                result = rag_answer(
+                    client,
+                    model,
+                    store,
+                    embedder,
+                    text,
+                    retriever=retriever,
+                    retrieval_query=retrieval_query,
+                )
+                reply_text = result.text
+                input_tokens = rewrite_input_tokens + result.input_tokens
+                output_tokens = rewrite_output_tokens + result.output_tokens
+                latency = rewrite_latency + result.latency_s
+
+                if debug:
+                    from desk.rag import format_debug
+
+                    print(format_debug(result.hits), file=sys.stderr)
+
+                if result.bad_citations:
+                    print(
+                        f"WARNING: cited ids that were not retrieved: "
+                        f"{result.bad_citations}",
+                        file=sys.stderr,
+                    )
+
+                print(f"desk> {reply_text}")
+
+            else:
+                started = False
+
+                def show(piece: str) -> None:
+                    nonlocal started
+
+                    if not started:
+                        print("desk> ", end="")
+                        started = True
+
+                    print(piece, end="", flush=True)
+
+                reply = stream_complete(
+                    client,
+                    model,
+                    to_send,
+                    on_text=show,
+                )
+
+                if started:
+                    print()
+
+                reply_text = reply.text
+                input_tokens = reply.input_tokens
+                output_tokens = reply.output_tokens
+                latency = reply.latency_s
+
         except LLMCallFailed as exc:
-            if started:
-                print()
             convo.discard_last_user()
-            print(f"error: {exc}. Hint: {failure_hint(exc.last_error)}.", file=sys.stderr)
-            continue
-        except openai.APIError as exc:
-            if started:
-                print()
-            convo.discard_last_user()
-            print(f"error: request rejected: {describe(exc)}", file=sys.stderr)
+            print(
+                f"error: {exc}. Hint: {failure_hint(exc.last_error)}.",
+                file=sys.stderr,
+            )
             continue
 
-        convo.add_assistant(reply.text)
-        cost = estimate_cost_usd(reply.input_tokens, reply.output_tokens,
-                                 settings.price_in_per_1m, settings.price_out_per_1m)
+        except openai.APIError as exc:
+            convo.discard_last_user()
+            print(
+                f"error: request rejected: {describe(exc)}",
+                file=sys.stderr,
+            )
+            continue
+
+        convo.add_assistant(reply_text)
+
+        cost = estimate_cost_usd(
+            input_tokens,
+            output_tokens,
+            settings.price_in_per_1m,
+            settings.price_out_per_1m,
+        )
+
         turns_done += 1
-        total_in += reply.input_tokens
-        total_out += reply.output_tokens
+        total_in += input_tokens
+        total_out += output_tokens
         total_cost += cost or 0.0
+
         window = f" | dropped {dropped} old exchange(s)" if dropped else ""
-        print(f"\n{format_footer(reply, cost)}")
-        print(f"[context: ~{est} est. tokens{window} | session: {turns_done} turns, "
-              f"in={total_in} out={total_out}, ${total_cost:.6f}]\n")
+
+        if rag:
+            footer = (
+                f"[in={input_tokens} out={output_tokens} "
+                f"{latency:.2f}s"
+                + (f" ${cost:.5f}" if cost is not None else "")
+                + "]"
+            )
+        else:
+            footer = format_footer(reply, cost)
+
+        print(f"\n{footer}")
+        print(
+            f"[context: ~{est} est. tokens{window} | session: "
+            f"{turns_done} turns, in={total_in} out={total_out}, "
+            f"${total_cost:.6f}]\n"
+        )
+
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -142,12 +313,59 @@ def main(argv: list[str] | None = None) -> int:
     p_ask.add_argument("--no-docs", action="store_true",
                        help="skip retrieval: plain model answer (Challenge 1 behaviour)")
     p_ask.add_argument("--debug", action="store_true", help="print retrieved chunks and scores")
+    p_ask.add_argument(
+        "--retriever",
+        choices=["dense", "hybrid"],
+        default="dense",
+        help="Retrieval strategy (default: dense)",
+    )
+    p_ask.add_argument(
+    "--rerank",
+    action="store_true",
+    help="Rerank hybrid retrieval candidates using a cross-encoder.",
+    )
+
     sub.add_parser("ingest", help="Index data/policies into the local vector store")
+
     p_chat = sub.add_parser("chat", help="Interactive conversation (type /quit to exit)")
     p_chat.add_argument("--model", help="override DESK_MODEL for this session")
-    p_chat.add_argument("--pin-first", action="store_true",
-                        help="never drop the first exchange when the window slides")
+    p_chat.add_argument(
+        "--rag",
+        action="store_true",
+        help="Enable conversational RAG using policy documents.",
+    )
+
+    p_chat.add_argument(
+        "--retriever",
+        choices=["dense", "hybrid"],
+        default="dense",
+        help="Retrieval strategy for RAG chat.",
+    )
+
+    p_chat.add_argument(
+        "--rerank",
+        action="store_true",
+        help="Rerank hybrid retrieval candidates using a cross-encoder.",
+    )
+
+    p_chat.add_argument(
+        "--debug",
+        action="store_true",
+        help="Print retrieved chunks and scores in RAG chat.",
+    )
+    p_chat.add_argument(
+        "--pin-first",
+        action="store_true",
+        help="never drop the first exchange when the window slides",
+    )
     args = parser.parse_args(argv)
+    if args.command == "chat" and not args.rag:
+        if args.rerank or args.retriever != "dense" or args.debug:
+            print(
+                "--retriever, --rerank, and --debug require --rag",
+                file=sys.stderr,
+            )
+            return 2
 
     if args.command == "ingest":          # needs no API key
         from desk.ingest import main as ingest_main
@@ -163,8 +381,17 @@ def main(argv: list[str] | None = None) -> int:
         try:
             if not args.no_docs:
                 from desk.rag import run_rag      # lazy: keeps `chat` and --no-docs startup fast
-                return run_rag(settings, args.model or settings.model, args.question,
-                               debug=args.debug)
+                if args.rerank and args.retriever != "hybrid":
+                    print("--rerank requires --retriever hybrid", file=sys.stderr)
+                    return 2
+                return run_rag(
+                    settings,
+                    args.model or settings.model,
+                    args.question,
+                    debug=args.debug,
+                    retrieval_method=args.retriever,
+                    rerank=args.rerank,
+           )
             reply = ask(make_client(settings), args.model or settings.model, args.question,
                         temperature=args.temperature)
         except LLMCallFailed as exc:
@@ -182,7 +409,15 @@ def main(argv: list[str] | None = None) -> int:
         print(format_footer(reply, cost))
         return 0
     if args.command == "chat":
-        return run_chat(settings, args.model or settings.model, pin_first=args.pin_first)
+        return run_chat(
+        settings,
+        args.model or settings.model,
+        pin_first=args.pin_first,
+        rag=args.rag,
+        retrieval_method=args.retriever,
+        rerank=args.rerank,
+        debug=args.debug,
+    )
 
     return 1
 

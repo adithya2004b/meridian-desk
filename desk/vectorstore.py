@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Sequence
 
 from desk.chunking import Chunk
-from desk.ingest import COLLECTION, EMBED_MODEL, STORE_DIR
 from desk.retrieve import Hit
+from desk.ingest import COLLECTION, EMBED_MODEL, STORE_DIR, content_hash
 
 
 def _normalise(v: Sequence[float]) -> list[float]:
@@ -41,13 +41,52 @@ class ChromaStore:
         got = self._col.get(include=["metadatas"])
         return {i: (m or {}).get("hash", "") for i, m in zip(got["ids"], got["metadatas"])}
 
+    def metadata(self) -> dict[str, dict[str, str]]:
+        got = self._col.get(include=["metadatas"])
+
+        return {
+            chunk_id: {
+                "policy_id": (meta or {}).get("policy_id", "Not specified"),
+                "effective_date": (meta or {}).get(
+                    "effective_date", "Not specified"
+                ),
+            }
+            for chunk_id, meta in zip(got["ids"], got["metadatas"])
+        }
+
+    def update_metadata(self, chunks: Sequence[Chunk]) -> None:
+        if not chunks:
+            return
+
+        self._col.update(
+            ids=[chunk.id for chunk in chunks],
+            metadatas=[
+                {
+                    "doc": chunk.doc,
+                    "index": chunk.index,
+                    "hash": content_hash(chunk.text),
+                    "policy_id": chunk.policy_id,
+                    "effective_date": chunk.effective_date,
+                }
+                for chunk in chunks
+            ],
+        )
     def upsert(self, chunks: Sequence[Chunk], vectors: Sequence[Sequence[float]],
                hashes: Sequence[str]) -> None:
         self._col.upsert(
             ids=[c.id for c in chunks],
             embeddings=[list(v) for v in vectors],
             documents=[c.text for c in chunks],
-            metadatas=[{"doc": c.doc, "index": c.index, "hash": h} for c, h in zip(chunks, hashes)],
+            metadatas=[
+                {
+                    "doc": c.doc,
+                    "index": c.index,
+                    "hash": h,
+                    "policy_id": c.policy_id,
+                    "effective_date": c.effective_date,
+              }
+              for c, h in zip(chunks, hashes)
+            ],
         )
 
     def delete(self, ids: Sequence[str]) -> None:
@@ -64,6 +103,26 @@ class ChromaStore:
         return [Hit(id=i, doc=m["doc"], text=t, score=1 - d / 2)
                 for i, m, t, d in zip(r["ids"][0], r["metadatas"][0],
                                       r["documents"][0], r["distances"][0])]
+
+    def all_chunks(self) -> list[Chunk]:
+        """Return every stored chunk in stable ID order."""
+        result = self._col.get(include=["documents", "metadatas"])
+
+        chunks = [
+            Chunk(
+                doc=metadata["doc"],
+                index=metadata["index"],
+                text=document,
+                policy_id=metadata.get("policy_id", "Not specified"),
+                effective_date=metadata.get("effective_date", "Not specified"),
+            )
+            for metadata, document in zip(
+                result["metadatas"],
+                result["documents"],
+            )
+        ]
+
+        return sorted(chunks, key=lambda chunk: chunk.id)
 
     def count(self) -> int:
         return self._col.count()

@@ -82,3 +82,53 @@ flowchart LR
 ```
 Deterministic: chunking, hashing/upsert, retrieval ranking, citation-id check. LLM: the answer and the "Not in the documents" decision.
 Known gaps: no exact-ID match, fixed top-4 is noisy, no retrieval metric, single-turn only, catalog not indexed.
+
+## Ch05: advanced RAG
+
+```mermaid
+flowchart TD
+    P[data/policies/*.md] --> C[Structure-aware chunking]
+    C --> M[Chunk text + policy metadata]
+    M --> E[FastEmbed embeddings]
+    M --> V[(Chroma vectorstore)]
+    E --> V
+
+    Q[User question + history] --> RW[Query rewriting]
+    RW --> D[Dense retrieval]
+    RW --> B[BM25 retrieval]
+    D --> F[Policy-scope filtering]
+    B --> F
+    F --> RRF[Reciprocal Rank Fusion]
+    RRF --> CE[Cross-encoder reranking]
+    CE --> T[Top relevant chunks]
+    T --> L[LLM: answer original question]
+    L --> A[Answer with citations]
+```
+
+**Ingestion:** `chunking.py` splits documents around their heading structure,
+preserves tables and other block structures, and adds a context header with
+document title, section and effective date. Each `Chunk` also carries its
+`policy_id` and `effective_date`. `ingest.py` persists these fields as
+Chroma metadata. Metadata-only changes update the stored metadata without
+re-embedding unchanged text.
+
+**Retrieval:** dense retrieval remains available as a baseline. Hybrid
+retrieval combines dense results and BM25 keyword results using RRF.
+Policy-scope filtering is applied before fusion so out-of-scope policy
+chunks do not occupy the candidate rankings. The optional cross-encoder
+reranker scores the fused candidates and returns the final top-k chunks.
+
+**Conversation:** when RAG chat has conversation history, `query_rewrite.py`
+turns a follow-up into a standalone retrieval query. Retrieval uses the
+rewritten query, while answer generation retains the user's original
+question. If rewriting fails, the original query is used.
+
+**Policy precedence:** `policy_filter.py` encodes the known relationship
+between `POL-RET-02` and `POL-RET-01`. The newer opened-items policy
+supersedes the older policy's opened-item provisions, not the entire
+standard Returns Policy. The current filtering rules are scope-specific;
+they are not a general-purpose policy versioning engine.
+
+**Evaluation:** `evals/retrieval.py` measures Recall@5 and MRR against the
+40-question golden set. Retrieval metrics do not establish answer
+faithfulness; answer-level evaluation and ablation remain separate work.
