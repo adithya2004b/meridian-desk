@@ -54,6 +54,7 @@ desk ask "What does Meridian sell?"
 desk ask --model <deployment> "..."
 desk ask --temperature 1 "..."     # some models only accept 1
 ```
+```bash
 python -m desk.extract data/emails/email_06.txt   # one email -> validated JSON
 python -m desk.batch                              # all emails -> out/results.jsonl
 python -m evals.report                            # accuracy vs evals/labels
@@ -62,6 +63,7 @@ desk ingest                                # index data/policies into vectorstor
 desk ask "return window for opened items?" # answer from the policies, with [doc#n] citations
 desk ask "..." --debug                     # also print retrieved chunks and scores
 desk ask "..." --no-docs                   # plain model answer, no retrieval (Ch1 behaviour)
+```
 
 ## Chat (Ch02)
 ```bash

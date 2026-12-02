@@ -42,9 +42,9 @@ class FakeStore:
 def test_first_run_adds_everything():
     store, emb = FakeStore(), FakeEmbedder()
     s = ingest(store, emb, {"returns.md": LONG, "shipping.md": "Ships in 2 days."})
-    assert (s.added, s.updated, s.unchanged, s.removed) == (4, 0, 0, 0)
-    assert store.count() == s.total == 4
-    assert "returns.md#3" in store.rows
+    assert (s.added, s.updated, s.unchanged, s.removed) == (5, 0, 0, 0)
+    assert store.count() == s.total == 5
+    assert "returns.md#4" in store.rows
 
 
 def test_rerun_is_idempotent_and_embeds_nothing():
@@ -53,8 +53,8 @@ def test_rerun_is_idempotent_and_embeds_nothing():
     ingest(store, emb, docs)
     before, calls = dict(store.rows), len(emb.embedded)
     s = ingest(store, emb, docs)
-    assert (s.added, s.updated, s.removed, s.unchanged) == (0, 0, 0, 4)
-    assert store.rows == before and len(emb.embedded) == calls and store.count() == 4
+    assert (s.added, s.updated, s.removed, s.unchanged) == (0, 0, 0, 5)
+    assert store.rows == before and len(emb.embedded) == calls and store.count() == 5
 
 
 def test_edit_re_embeds_only_the_changed_chunk():
@@ -63,16 +63,21 @@ def test_edit_re_embeds_only_the_changed_chunk():
     emb.embedded.clear()
     s = ingest(store, emb, {"shipping.md": "Ships in 5 days.", "warranty.md": "One year."})
     assert (s.updated, s.unchanged, s.added) == (1, 1, 0)
-    assert emb.embedded == ["Ships in 5 days."]
+    assert len(emb.embedded) == 1
+    assert "Document: Shipping" in emb.embedded[0]
+    assert "Ships in 5 days." in emb.embedded[0]
 
 
 def test_shrinking_or_removing_a_document_deletes_stale_chunks():
     store, emb = FakeStore(), FakeEmbedder()
     ingest(store, emb, {"returns.md": LONG, "old.md": "Obsolete."})
     s = ingest(store, emb, {"returns.md": "Short now."})
-    assert (s.removed, s.updated, s.added) == (3, 1, 0)   # returns#2, returns#3, old#1 removed
+    assert (s.removed, s.updated, s.added) == (4, 1, 0)   # returns#2, returns#3, old#1 removed
     assert set(store.rows) == {"returns.md#1"}
-    assert store.rows["returns.md#1"][1] == "Short now."
+    stored_text = store.rows["returns.md#1"][1]
+    assert "Document: Returns" in stored_text
+    assert "Section: General" in stored_text
+    assert "Short now." in stored_text
 
 
 def test_chroma_adapter_roundtrip(tmp_path):
@@ -82,5 +87,5 @@ def test_chroma_adapter_roundtrip(tmp_path):
     docs = {"returns.md": LONG, "shipping.md": "Ships in 2 days."}
     first = ingest(store, emb, docs)
     again = ingest(ChromaStore(tmp_path / "vs"), emb, docs)      # fresh handle: persisted on disk
-    assert first.added == 4 and store.count() == 4
-    assert (again.unchanged, again.added, again.updated) == (4, 0, 0)
+    assert first.added == 5 and store.count() == 5
+    assert (again.unchanged, again.added, again.updated) == (5, 0, 0)
