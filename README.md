@@ -65,7 +65,7 @@ desk ask "return window for opened items?" --retriever hybrid
 desk ask "return window for opened items?" --retriever hybrid --rerank
 ```
 
-## Chat (Ch02 + Ch05)
+## Chat (Ch02 + Ch05 + Ch06)
 ```bash
 # General interactive chat (default)
 desk chat
@@ -87,6 +87,9 @@ desk chat --rag --debug
 
 # Scripted general chat
 desk chat < script.txt
+
+# Tool-calling chat: orders, catalog, stock, calculator and policies
+desk chat --tools
 ```
 When --rag is enabled, Desk uses conversation history to rewrite follow-up questions into standalone retrieval queries. It retrieves relevant policy chunks, generates an answer using the original question, and falls back to the original query if rewriting fails.
 
@@ -152,14 +155,6 @@ to be completed.
 
 Evaluation reports are saved in `evals/results/`.
 
-## Tests
-```bash
-pytest -q        # no network, no API cost
-```
-
-## Project docs
-`ARCHITECTURE.md` · `DECISIONS.md` · `NOTES.md` (experiments and Break It) · `ACTIVITY_LOG.md`
-
 ## Challenge 5: Retrieval ablation
 
 The following experiments use the same 40-question golden retrieval set.
@@ -180,3 +175,35 @@ The following experiments use the same 40-question golden retrieval set.
 - Policy filtering reduces Recall@5 for dense and hybrid configurations.
 - Hybrid + reranking retains 1.000 Recall@5 with policy filtering.
 - The best configuration achieves MRR 0.958.
+
+## Tool calling (Ch06)
+
+Run an interactive chat with access to five deterministic tools:
+
+```bash
+desk chat --tools
+```
+Tool	Purpose
+get_order	Look up an order and its customer, items and delivery details
+search_catalog	Search products by SKU, name or category, with optional filters
+check_stock	Check the current stock quantity for a SKU
+calculate	Evaluate arithmetic expressions using a restricted AST evaluator
+search_policies	Retrieve relevant policy chunks using the Ch05 retrieval pipeline
+
+The model chooses when to call a tool. Desk validates the arguments,
+executes the requested tool, returns its result to the model and continues
+until the model produces a final answer.
+
+Multiple tool calls can be executed in the same round. The tool-calling
+loop has a maximum of 8 rounds to prevent unbounded execution.
+
+--tools and --rag are mutually exclusive modes.
+
+## Tests
+```bash
+pytest -q        # no network, no API cost
+```
+
+## Project docs
+```markdown
+`ARCHITECTURE.md` · `DECISIONS.md` · `NOTES.md` (experiments and Break It) · `ACTIVITY_LOG.md`

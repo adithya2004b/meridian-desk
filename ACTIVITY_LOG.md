@@ -75,3 +75,21 @@
 - Test suite: 163 passing (latest reported run).
 - Remaining: answer-faithfulness evaluation, retrieval ablation and
   broader validation of explicit policy supersession explanations.
+
+## 2026-12-03: Challenge 6, tool calling
+
+- Implemented five tools: order lookup, catalog search, stock lookup,
+  safe arithmetic and policy search using the Ch05 retriever.
+- Added Pydantic argument validation, structured errors, tool execution
+  logging and a maximum of 8 tool-call rounds.
+- Supported multiple tool calls in one model response.
+- Migrated tool calling to the Responses API after the configured Azure
+  deployment rejected function tools through the Chat Completions path.
+- Tested order lookup, unknown orders, discount calculation, stock
+  availability, policy retrieval and multiple tool calls.
+- Fixed a catalog-filter bug: an empty category was incorrectly treated
+  as an active filter. Added a regression test while preserving the
+  explicit `hazardous=False` filter.
+- Live catalog retest returned 20 ball bearings with one tool call in
+  the first round.
+- Tests: 194 passing.

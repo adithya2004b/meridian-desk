@@ -498,3 +498,74 @@ The following experiments use the same 40-question golden retrieval set.
 - Policy filtering reduces Recall@5 for dense and hybrid configurations.
 - Hybrid + reranking retains 1.000 Recall@5 with policy filtering.
 - The best configuration achieves MRR 0.958.
+
+## Challenge 6: Tool calling
+
+### Implementation
+
+Added five tools for customer-operations questions:
+
+- `get_order`: reads order, customer, line-item and delivery information
+  from SQLite using a read-only connection.
+- `search_catalog`: searches product SKU, name and category, with optional
+  category and hazardous-product filters.
+- `check_stock`: looks up stock availability by SKU.
+- `calculate`: evaluates arithmetic through a restricted AST evaluator.
+  No Python `eval()` is used.
+- `search_policies`: reuses the Ch05 dense policy retriever.
+
+Added Pydantic validation for tool arguments, structured tool errors,
+logging and a bounded tool-calling loop. Multiple tool calls requested
+in one model response are executed in the same round. The loop stops
+after a maximum of 8 rounds.
+
+### Azure API compatibility
+
+The initial Chat Completions function-tool request was rejected by the
+configured Azure deployment. A direct Responses API request succeeded,
+so the tool-calling workflow was migrated to `client.responses.create()`.
+
+The application still manages the conversation input and explicitly
+returns tool results through function-call output items. It does not
+depend on server-side conversation state.
+
+### Live acceptance tests
+
+| Scenario | Observed result |
+|---|---|
+| Look up order `MS-10001` | Delivered status and tracking details returned |
+| Look up unknown order `MS-99999` | Graceful not-found response |
+| Apply 12% discount to 24,645 | Calculator returned 21,687.60 |
+| Check `MS-BRG-0280` | 277 units available |
+| Ask about unopened-product returns | Relevant policy answer retrieved |
+| Search catalog and check stock together | Both tools executed in the same round |
+
+### Debugging: empty category filter
+
+The live catalog search exposed a subtle filter bug. The model supplied
+`category: ""` and `hazardous: false`. The implementation treated the
+empty category as an exact category filter, which removed all matching
+products.
+
+Changed the filter handling so blank categories mean no category filter.
+The dictionary is copied before normalization, and an explicit
+`hazardous: false` remains an active filter.
+
+Added a regression test covering both behaviors. The targeted test passed,
+all 23 tool tests passed, and the full project suite passed with 194 tests.
+
+**Live retest:** the model searched for bearings, called `search_catalog`
+once in round 1, and returned 20 matching ball bearings.
+
+### Key takeaways (Ch6)
+
+1. A tool call completing successfully does not guarantee useful results;
+   inspect the returned data and filter semantics.
+2. Validate model-supplied arguments before executing application code.
+3. Tool errors should be structured results, not unhandled exceptions.
+4. Multiple tool calls can be handled in one round, but the overall loop
+   still needs a maximum-round limit.
+5. Use deterministic code for database lookups, filtering and arithmetic;
+   let the model decide which tools to call and explain their results.
+6. Test tools independently and verify the complete workflow against the
+   actual model and provider endpoint.

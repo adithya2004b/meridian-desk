@@ -1,5 +1,6 @@
 """Command-line entry point: `desk ask "question"`."""
-import openai                                     
+import openai
+import logging
 from .retry import LLMCallFailed, describe
 import argparse
 import sys
@@ -13,6 +14,49 @@ from .sessions import SessionError, load_session, save_session
 # so it must be checked first or timeouts would get the connection hint.
 
 HELP = 'commands: /reset  /save <name>  /load <name>  /quit  |  """ starts/ends a multi-line message'
+
+TOOL_SYSTEM_PROMPT = """\
+You are Desk, Meridian Supply Co.'s customer-operations assistant.
+You can use tools to access order information, the product catalog,
+stock levels, perform calculations, and search company policies.
+
+Rules:
+- Use get_order for questions about specific orders.
+- Use search_catalog to find or compare products.
+- Use check_stock for current stock availability.
+- Use calculate for all arithmetic, prices, totals, and discounts.
+- Use search_policies for company policy questions.
+- Never invent information that should come from a tool.
+- If a tool returns an error, explain the problem honestly.
+- If an order is not found, tell the user gracefully.
+- Base policy answers on the retrieved policy text.
+"""
+
+
+class DensePolicyRetriever:
+    """Dense retrieval with Challenge 5 policy-scope filtering."""
+
+    def __init__(self, store, embedder):
+        self.store = store
+        self.embedder = embedder
+
+    def retrieve(self, question: str, k: int = 5):
+        from desk.retrieve import retrieve
+        from desk.policy_filter import filter_policy_hits, is_policy_scoped_query
+
+        candidate_k = (
+            self.store.count()
+            if is_policy_scoped_query(question)
+            else k
+        )
+        candidates = retrieve(
+            self.store,
+            self.embedder,
+            question,
+            candidate_k,
+        )
+        return filter_policy_hits(question, candidates)[:k]
+
 
 FAILURE_HINTS: list[tuple[type[Exception], str]] = [
     (openai.APITimeoutError, "the request timed out; try again or raise DESK_TIMEOUT_S"),
@@ -41,6 +85,7 @@ def run_chat(
     *,
     pin_first: bool = False,
     rag: bool = False,
+    tools: bool = False,
     retrieval_method: str = "dense",
     rerank: bool = False,
     debug: bool = False,
@@ -49,7 +94,7 @@ def run_chat(
 
     client = make_client(settings)
 
-    if rag:
+    if rag or tools:
         from desk.rag import SYSTEM_PROMPT as RAG_SYSTEM_PROMPT
         from desk.vectorstore import ChromaStore, FastEmbedder
 
@@ -91,13 +136,16 @@ def run_chat(
         elif retrieval_method != "dense":
             raise ValueError(f"Unknown retrieval method: {retrieval_method}")
 
-        chat_system_prompt = RAG_SYSTEM_PROMPT
+        if tools and retrieval_method == "dense":
+            retriever = DensePolicyRetriever(store, embedder)
+
+        chat_system_prompt = TOOL_SYSTEM_PROMPT if tools else RAG_SYSTEM_PROMPT
     else:
         chat_system_prompt = SYSTEM_PROMPT
 
     convo = Conversation(system_prompt=chat_system_prompt)
 
-    mode = "RAG chat" if rag else "chat"
+    mode = "tool-calling chat" if tools else ("RAG chat" if rag else "chat")
     print(f"Desk {mode}. {HELP}\n")
 
     total_in = total_out = turns_done = 0
@@ -224,6 +272,23 @@ def run_chat(
 
                 print(f"desk> {reply_text}")
 
+            elif tools:
+                from desk.tool_calling import run_tool_calling
+
+                result = run_tool_calling(
+                    client,
+                    model,
+                    to_send,
+                    retriever=retriever,
+                )
+
+                reply_text = result.text
+                input_tokens = result.input_tokens
+                output_tokens = result.output_tokens
+                latency = result.latency_s
+
+                print(f"desk> {reply_text}")
+
             else:
                 started = False
 
@@ -262,7 +327,7 @@ def run_chat(
         except openai.APIError as exc:
             convo.discard_last_user()
             print(
-                f"error: request rejected: {describe(exc)}",
+                f"error: request rejected: {describe(exc)} ({exc})",
                 file=sys.stderr,
             )
             continue
@@ -283,7 +348,7 @@ def run_chat(
 
         window = f" | dropped {dropped} old exchange(s)" if dropped else ""
 
-        if rag:
+        if rag or tools:
             footer = (
                 f"[in={input_tokens} out={output_tokens} "
                 f"{latency:.2f}s"
@@ -303,6 +368,11 @@ def run_chat(
 
 
 def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        datefmt="%H:%M:%S",
+    )
     parser = argparse.ArgumentParser(prog="desk", description="Meridian Supply Co. assistant")
     sub = parser.add_subparsers(dest="command", required=True)
     p_ask = sub.add_parser("ask", help="Ask Desk a question (answers from the policy documents)")
@@ -329,10 +399,18 @@ def main(argv: list[str] | None = None) -> int:
 
     p_chat = sub.add_parser("chat", help="Interactive conversation (type /quit to exit)")
     p_chat.add_argument("--model", help="override DESK_MODEL for this session")
-    p_chat.add_argument(
+    chat_mode = p_chat.add_mutually_exclusive_group()
+
+    chat_mode.add_argument(
         "--rag",
         action="store_true",
         help="Enable conversational RAG using policy documents.",
+    )
+
+    chat_mode.add_argument(
+        "--tools",
+        action="store_true",
+        help="Enable tool calling for orders, catalog, stock, calculations, and policies.",
     )
 
     p_chat.add_argument(
@@ -359,10 +437,10 @@ def main(argv: list[str] | None = None) -> int:
         help="never drop the first exchange when the window slides",
     )
     args = parser.parse_args(argv)
-    if args.command == "chat" and not args.rag:
+    if args.command == "chat" and not (args.rag or args.tools):
         if args.rerank or args.retriever != "dense" or args.debug:
             print(
-                "--retriever, --rerank, and --debug require --rag",
+                "--retriever, --rerank, and --debug require --rag or --tools",
                 file=sys.stderr,
             )
             return 2
@@ -414,6 +492,7 @@ def main(argv: list[str] | None = None) -> int:
         args.model or settings.model,
         pin_first=args.pin_first,
         rag=args.rag,
+        tools=args.tools,
         retrieval_method=args.retriever,
         rerank=args.rerank,
         debug=args.debug,
