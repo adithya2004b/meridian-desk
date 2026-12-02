@@ -53,16 +53,15 @@ read `data/`, and must never see the answers they are evaluated against.
 desk ask "What does Meridian sell?"
 desk ask --model <deployment> "..."
 desk ask --temperature 1 "..."     # some models only accept 1
-```
-```bash
 python -m desk.extract data/emails/email_06.txt   # one email -> validated JSON
 python -m desk.batch                              # all emails -> out/results.jsonl
 python -m evals.report                            # accuracy vs evals/labels
-
 desk ingest                                # index data/policies into vectorstore/ (idempotent)
 desk ask "return window for opened items?" # answer from the policies, with [doc#n] citations
 desk ask "..." --debug                     # also print retrieved chunks and scores
 desk ask "..." --no-docs                   # plain model answer, no retrieval (Ch1 behaviour)
+desk ask "return window for opened items?" --retriever dense
+desk ask "return window for opened items?" --retriever hybrid
 ```
 
 ## Chat (Ch02)
@@ -95,9 +94,18 @@ estimated tokens sent, exchanges dropped by the sliding window, and session tota
 Run the 40-question golden retrieval evaluation:
 
 ```bash
-python -m evals.retrieval
-python -m evals.retrieval --output evals/results/dense_baseline.json
+# Dense retrieval (default)
+python -m evals.retrieval --retriever dense
+
+# Hybrid retrieval and save its report separately
+python -m evals.retrieval --retriever hybrid \
+    --output evals/results/hybrid.json
 ```
+    
+Hybrid retrieval combines BM25 keyword search and dense vector search
+using Reciprocal Rank Fusion (RRF).
+
+Evaluation reports are saved in `evals/results/`.
 
 ## Tests
 ```bash

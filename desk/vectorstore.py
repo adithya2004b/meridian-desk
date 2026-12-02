@@ -65,5 +65,23 @@ class ChromaStore:
                 for i, m, t, d in zip(r["ids"][0], r["metadatas"][0],
                                       r["documents"][0], r["distances"][0])]
 
+    def all_chunks(self) -> list[Chunk]:
+        """Return every stored chunk in stable ID order."""
+        result = self._col.get(include=["documents", "metadatas"])
+
+        chunks = [
+            Chunk(
+                doc=metadata["doc"],
+                index=metadata["index"],
+                text=document,
+            )
+            for metadata, document in zip(
+                result["metadatas"],
+                result["documents"],
+            )
+        ]
+
+        return sorted(chunks, key=lambda chunk: chunk.id)
+
     def count(self) -> int:
         return self._col.count()

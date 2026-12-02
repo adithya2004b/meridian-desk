@@ -48,10 +48,23 @@ def bad_citations(text: str, hits: list[Hit]) -> list[str]:
     return sorted({c for c in CITE_RE.findall(text) if c not in allowed})
 
 
-def answer(client, model: str, store, embedder, question: str, *, k: int = TOP_K,
-           sleep: Callable[[float], None] = time.sleep,
-           log: Callable[[str], None] = lambda m: print(m, file=sys.stderr)) -> RagAnswer:
-    hits = retrieve(store, embedder, question, k)
+def answer(
+    client,
+    model,
+    store,
+    embedder,
+    question: str,
+    *,
+    k: int = TOP_K,
+    sleep: Callable[[float], None] = time.sleep,
+    log: Callable[[str], None] = lambda m: print(m, file=sys.stderr),
+    retriever=None,
+) -> RagAnswer:
+    hits = (
+        retriever.retrieve(question, k=k)
+        if retriever is not None
+        else retrieve(store, embedder, question, k)
+    )
     messages = build_messages(question, hits)
     start = time.perf_counter()
     resp, _ = call_with_retries(
@@ -70,7 +83,15 @@ def format_debug(hits: list[Hit]) -> str:
     return "RETRIEVED:\n" + "\n".join(rows)
 
 
-def run_rag(settings, model: str, question: str, *, debug: bool = False, k: int = TOP_K) -> int:
+def run_rag(
+    settings,
+    model: str,
+    question: str,
+    *,
+    debug: bool = False,
+    k: int = TOP_K,
+    retrieval_method: str = "dense",
+) -> int:
     """Retrieve, answer, print. Lets LLMCallFailed / openai errors propagate to the caller."""
     from desk.llm import make_client
     from desk.usage import estimate_cost_usd
@@ -80,7 +101,27 @@ def run_rag(settings, model: str, question: str, *, debug: bool = False, k: int 
     if store.count() == 0:
         print("vector store is empty. Run: desk ingest", file=sys.stderr)
         return 2
-    r = answer(make_client(settings), model, store, FastEmbedder(), question, k=k)
+
+    # Initialize the selected retrieval strategy
+    embedder = FastEmbedder()
+    retriever = None
+
+    if retrieval_method == "hybrid":
+        from desk.hybrid import HybridRetriever
+        retriever = HybridRetriever(store, embedder, candidate_k=20)
+    elif retrieval_method != "dense":
+        raise ValueError(f"Unknown retrieval method: {retrieval_method}")
+
+    # Generate the answer using the selected retriever
+    r = answer(
+        make_client(settings),
+        model,
+        store,
+        embedder,
+        question,
+        k=k,
+        retriever=retriever,
+    )
     if debug:
         print(format_debug(r.hits), file=sys.stderr)
     print(r.text)
@@ -100,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("question")
     p.add_argument("--debug", action="store_true", help="print retrieved chunks and scores")
     p.add_argument("--k", type=int, default=TOP_K)
+    p.add_argument("--retriever", choices=["dense", "hybrid"], default="dense", help="Retrieval strategy (default: dense)")
     args = p.parse_args(argv)
     try:
         settings = load_settings()
@@ -107,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"config error: {exc}", file=sys.stderr)
         return 2
     try:
-        return run_rag(settings, settings.model, args.question, debug=args.debug, k=args.k)
+        return run_rag(settings, settings.model, args.question, debug=args.debug, k=args.k, retrieval_method=args.retriever,)
     except LLMCallFailed as exc:
         print(f"LLM call failed: {exc}", file=sys.stderr)
         return 3

@@ -84,6 +84,7 @@ def render(report: dict) -> str:
     k = report["k"]
     lines = [
         "RETRIEVAL EVALUATION",
+        f"Retriever: {report.get('retriever', 'unspecified')}",
         f"Questions: {report['total_questions']}",
         f"Recall@{k}: {report['recall_at_k']:.3f}",
         f"MRR:       {report['mrr']:.3f}",
@@ -118,6 +119,12 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=None,
         help="Optional path to save the evaluation report as JSON.",
+    )
+    parser.add_argument(
+        "--retriever",
+        choices=["dense", "hybrid"],
+        default="dense",
+        help="Retrieval strategy to evaluate (default: dense).",
     )
     args = parser.parse_args(argv)
 
@@ -157,13 +164,29 @@ def main(argv: list[str] | None = None) -> int:
 
     embedder = FastEmbedder()
 
-    def search(question: str, k: int) -> list[str]:
-        return [
-            hit.id
-            for hit in retrieve(store, embedder, question, k=k)
-        ]
+    if args.retriever == "hybrid":
+        from desk.hybrid import HybridRetriever
+
+        hybrid = HybridRetriever(
+            store,
+            embedder,
+            candidate_k=20,
+        )
+
+        def search(question: str, k: int) -> list[str]:
+            return [
+                hit.id
+                for hit in hybrid.retrieve(question, k=k)
+            ]
+    else:
+        def search(question: str, k: int) -> list[str]:
+            return [
+                hit.id
+                for hit in retrieve(store, embedder, question, k=k)
+            ]
 
     report = evaluate(golden, search, k=K)
+    report["retriever"] = args.retriever
     print(render(report))
 
     if args.output:

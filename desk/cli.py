@@ -142,11 +142,22 @@ def main(argv: list[str] | None = None) -> int:
     p_ask.add_argument("--no-docs", action="store_true",
                        help="skip retrieval: plain model answer (Challenge 1 behaviour)")
     p_ask.add_argument("--debug", action="store_true", help="print retrieved chunks and scores")
+    p_ask.add_argument(
+        "--retriever",
+        choices=["dense", "hybrid"],
+        default="dense",
+        help="Retrieval strategy (default: dense)",
+    )
+
     sub.add_parser("ingest", help="Index data/policies into the local vector store")
+
     p_chat = sub.add_parser("chat", help="Interactive conversation (type /quit to exit)")
     p_chat.add_argument("--model", help="override DESK_MODEL for this session")
-    p_chat.add_argument("--pin-first", action="store_true",
-                        help="never drop the first exchange when the window slides")
+    p_chat.add_argument(
+        "--pin-first",
+        action="store_true",
+        help="never drop the first exchange when the window slides",
+    )
     args = parser.parse_args(argv)
 
     if args.command == "ingest":          # needs no API key
@@ -164,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
             if not args.no_docs:
                 from desk.rag import run_rag      # lazy: keeps `chat` and --no-docs startup fast
                 return run_rag(settings, args.model or settings.model, args.question,
-                               debug=args.debug)
+                               debug=args.debug, retrieval_method=args.retriever,)
             reply = ask(make_client(settings), args.model or settings.model, args.question,
                         temperature=args.temperature)
         except LLMCallFailed as exc:
