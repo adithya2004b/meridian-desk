@@ -404,3 +404,76 @@ Mean confidence 0.99 on correct vs 1.00 on wrong requests (n=2).
 - **Contradictory policies:** answered with both and their dates, but no ruling on which governs (Ch5 date preference).
 - **SKU resolution in the catalog** (`scratch/sku_rank.py`, 200 rows embedded in memory): policies don't contain MS-VLV-0200 (only catalog.csv does), so "Not in the documents" was correct. Dense retrieval of the exact SKU ranked its own row 6th, behind MS-TOL-0240; MS-VLV-0201 gave the same rank 6, so adjacent IDs aren't distinguished. "Brass Ball Valve 2in" ranked it 1st (0.939); "2-inch brass valve" ranked it 1st but with a thin margin (0.895 vs 0.881). Dense = good at words, bad at identifiers (hybrid BM25, Ch5). It also previews fixing Ch3's 25 SKU-less items; resolving needs attribute filters on specs, not embeddings alone. Caveat: one model, one row format, 200 rows.
 - **Table question** ("bulk discount for 340 units"): correct (12%, Chemicals capped at 8%). The whole table fit in one 800-char chunk, so table-splitting did NOT reproduce here. Longer tables would split.
+
+## Challenge 5: Advanced RAG, measured
+
+### Structure-aware chunking
+
+The original fixed-size chunking was replaced with heading-aware
+chunking. Tables and other structured blocks are kept together where
+possible. Each chunk carries a context header containing the document
+title, section and effective date. Policy ID and effective date are also
+stored as metadata.
+
+The policy corpus contains 12 documents and 50 chunks after this change.
+Ingestion was extended so metadata-only changes update Chroma metadata
+without re-embedding unchanged chunk text.
+
+### Retrieval experiments
+
+The golden retrieval set contains 40 questions. The final policy-filtered
+runs produced:
+
+| Configuration | Recall@5 | MRR |
+|---|---:|---:|
+| Dense | 0.925 | 0.833 |
+| Hybrid | 0.925 | 0.848 |
+| Hybrid + cross-encoder reranking | **1.000** | **0.958** |
+
+Hybrid retrieval combines dense search and BM25 with RRF. The cross-encoder
+reranker improved the final ordering: all 40 questions had a relevant
+chunk within the top five. Q27's first relevant result was rank 3 and
+Q28's was rank 2.
+
+These results measure retrieval only. They do not prove that the generated
+answer is faithful to the retrieved evidence.
+
+### Policy precedence experiment
+
+The standard Returns Policy (`POL-RET-01`, effective 2025-04-01) and
+the newer Opened Items Policy (`POL-RET-02`, effective 2026-08-01)
+overlap for opened-item returns.
+
+The newer policy changes the opened-item return window from 30 days to
+14 days and the restocking fee from 15% to 20%. It does not replace
+unopened-item rules or unrelated provisions in the standard policy.
+
+A scope-specific filter was added so opened-item questions do not use
+the older opened-item chunk as the current rule. Unopened-item questions
+continue to use the standard Returns Policy.
+
+**Spot check:** the RAG chat answered that unused opened items must be
+returned within 14 days and are subject to a 20% restocking fee. It
+identified the newer policy and its effective date and cited
+`returns-opened-items.md#2`.
+
+The separate follow-up asking the model to compare the previous and
+current fees returned HTTP 400. Explicit verbal explanation of the
+supersession relationship therefore remains unverified.
+
+### Conversational query rewriting
+
+RAG chat uses conversation history to rewrite follow-up questions for
+retrieval. The rewritten query is used for retrieval, while answer
+generation receives the original question. If rewriting fails, the
+original query is retained.
+
+### Current status and remaining evaluation
+
+- Retrieval target: Recall@5 >= 0.85 — achieved (1.000 with hybrid + reranking).
+- Exact identifier retrieval: hybrid BM25 path is retained for keyword matching.
+- Policy precedence: current opened-item rule passed a single-answer spot check.
+- Answer-faithfulness evaluation with an LLM judge: outstanding.
+- Retrieval ablation table: outstanding.
+- Broader policy supersession handling: not generalized beyond the
+  explicitly configured relationship.

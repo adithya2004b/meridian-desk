@@ -52,3 +52,70 @@ the prompt and the labelling guide, kept identical.
 ## D11: Local embeddings (fastembed bge-small) + Chroma; citation ids are doc#n
 **Decision:** Embed locally (free, no gateway embeddings). Vectors are normalised so Chroma's default distance gives cosine = 1 - d/2. Chunk id = "file.md#n" (1-based), which is also the citation label. Ingest hashes chunk text, so re-runs skip unchanged chunks and delete stale ones.
 **Trade-off:** Changing the embedding model requires deleting vectorstore/ (hashes cover text, not model). Scores are only meaningful as ranks, not as absolute relevance.
+
+## D12 — Structure-aware policy chunking (Ch05)
+
+**Decision:** Split policy documents around their heading and block
+structure, preserve tables, and prepend document title, section and
+effective date as context. Store policy ID and effective date separately
+as chunk metadata.
+
+**Why:** Fixed character splitting can separate policy rules from their
+headings or break tables. Context headers make individual chunks easier
+to interpret after retrieval.
+
+**Trade-off:** Chunk boundaries depend on document structure, and very
+large sections still need safe block-level splitting.
+
+## D13 — Hybrid retrieval with RRF and optional cross-encoder reranking
+
+**Decision:** Keep dense retrieval as a baseline. Combine dense and BM25
+rankings with Reciprocal Rank Fusion. Optionally rerank hybrid candidates
+with a cross-encoder.
+
+**Why:** Dense retrieval captures semantic similarity; BM25 helps with
+exact terms and identifiers. RRF combines rankings without requiring
+their scores to share a scale. The cross-encoder provides a more direct
+question-chunk relevance score.
+
+**Trade-off:** Hybrid retrieval and reranking add computation and
+dependencies. Reranking is optional so the simpler dense and hybrid
+paths remain available.
+
+## D14 — Rewrite follow-up queries, preserve the original question
+
+**Decision:** Use conversation history to rewrite follow-up questions
+for retrieval. Use the original user question for answer generation.
+When there is no history, or rewriting fails, use the original query.
+
+**Why:** Retrieval needs a standalone question, but the answer should
+still respond to what the user actually asked.
+
+**Trade-off:** Rewriting adds an LLM call when history is present and
+can fail independently of answer generation.
+
+## D15 — Policy precedence is scope-specific, not globally date-based
+
+**Decision:** The newer `POL-RET-02` opened-items policy supersedes the
+opened-item provisions in `POL-RET-01`. The older policy remains relevant
+for unopened items and other provisions outside the newer policy's scope.
+
+**Why:** A later effective date alone does not mean an entire policy
+document is replaced. Supersession must be interpreted within the
+stated subject scope.
+
+**Trade-off:** The current implementation encodes this known policy
+relationship and uses query-scope rules. It is not a generic policy
+precedence engine for arbitrary future policy versions.
+
+## D16 — Update changed metadata without re-embedding unchanged text
+
+**Decision:** Compare chunk metadata separately from the chunk text hash.
+When only metadata changes, update Chroma metadata without recomputing
+the embedding.
+
+**Why:** Policy IDs and effective dates can change independently of
+the actual chunk text. Re-embedding unchanged text would waste time.
+
+**Trade-off:** The ingestion path must keep text changes and metadata
+changes separate and test both cases.

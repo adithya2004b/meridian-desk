@@ -114,22 +114,41 @@ estimated tokens sent, exchanges dropped by the sliding window, and session tota
 Run the 40-question golden retrieval evaluation:
 
 ```bash
-# Dense retrieval (default)
-python -m evals.retrieval --retriever dense
+# Dense retrieval with policy filtering
+python -m evals.retrieval --retriever dense \
+    --output evals/results/policy_filtered_dense.json
 
-# Hybrid retrieval and save its report separately
+# Hybrid retrieval with policy filtering
 python -m evals.retrieval --retriever hybrid \
-    --output evals/results/hybrid.json
+    --output evals/results/policy_filtered_hybrid.json
 
 # Hybrid retrieval with cross-encoder reranking
 python -m evals.retrieval --retriever hybrid --rerank \
-    --output evals/results/hybrid_reranked.json
+    --output evals/results/policy_filtered_hybrid_reranked.json
 ```
 
 Hybrid retrieval combines BM25 keyword search and dense vector search
-using Reciprocal Rank Fusion (RRF).
+using Reciprocal Rank Fusion (RRF). Cross-encoder reranking scores the
+candidate question-chunk pairs and improves their final ordering.
 
-Optional cross-encoder reranking scores the hybrid candidates for relevance and promotes the best matches to the top of the results.
+Policy filtering applies the known opened-items policy precedence rules
+before the final ranking. It preserves the older Returns Policy for
+unopened items and other provisions outside the newer policy's scope.
+
+### Latest policy-filtered results
+
+| Configuration | Recall@5 | MRR |
+|---|---:|---:|
+| Dense | 0.925 | 0.833 |
+| Hybrid | 0.925 | 0.848 |
+| Hybrid + reranking | **1.000** | **0.958** |
+
+The hybrid + reranking configuration retrieved a relevant chunk in the
+top five for all 40 questions.
+
+These are retrieval metrics, not answer-faithfulness scores. The separate
+LLM-judged answer-faithfulness evaluation and retrieval ablation remain
+to be completed.
 
 Evaluation reports are saved in `evals/results/`.
 

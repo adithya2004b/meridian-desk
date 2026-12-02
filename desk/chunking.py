@@ -14,7 +14,8 @@ class Chunk:
     doc: str
     index: int
     text: str
-
+    policy_id: str = "Not specified"
+    effective_date: str = "Not specified"
     @property
     def id(self) -> str:
         return f"{self.doc}#{self.index}"
@@ -38,8 +39,13 @@ def chunk_text(text: str, *, size: int = CHUNK_CHARS,
     return chunks
 
 
-def _extract_metadata(doc: str, text: str) -> tuple[str, str]:
+def _extract_metadata(doc: str, text: str) -> tuple[str, str, str]:
     title_match = re.search(r"(?m)^#\s+(.+?)\s*$", text)
+
+    policy_match = re.search(
+        r"(?im)^\*\*Policy ID:\*\*\s*(.+?)\s*$", text
+    )
+
     date_match = re.search(
         r"(?im)^\*\*Effective date:\*\*\s*(.+?)\s*$", text
     )
@@ -47,8 +53,13 @@ def _extract_metadata(doc: str, text: str) -> tuple[str, str]:
     title = title_match.group(1).strip() if title_match else (
         doc.removesuffix(".md").replace("-", " ").title()
     )
+
+    policy_id = policy_match.group(1).strip() if policy_match else "Not specified"
     effective_date = date_match.group(1).strip() if date_match else "Not specified"
-    return title, effective_date
+
+    return title, policy_id, effective_date
+
+
 
 
 def _extract_sections(text: str) -> list[tuple[str, str]]:
@@ -272,7 +283,7 @@ def chunk_document(
     if size <= 0 or not 0 <= overlap < size:
         raise ValueError("need size > 0 and 0 <= overlap < size")
 
-    title, effective_date = _extract_metadata(doc, text)
+    title, policy_id, effective_date = _extract_metadata(doc, text)
     sections = _extract_sections(text)
     output: list[Chunk] = []
 
@@ -283,6 +294,14 @@ def chunk_document(
             f"Effective date: {effective_date}"
         )
         for chunk_text_value in _make_section_chunks(section_text, header, size):
-            output.append(Chunk(doc, len(output) + 1, chunk_text_value))
+            output.append(
+                Chunk(
+                    doc=doc,
+                    index=len(output) + 1,
+                    text=chunk_text_value,
+                    policy_id=policy_id,
+                    effective_date=effective_date,
+                )
+            )
 
     return output

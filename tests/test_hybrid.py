@@ -132,3 +132,62 @@ def test_hybrid_retriever_rejects_invalid_rrf_k():
 
     with pytest.raises(ValueError, match="rrf_k"):
         HybridRetriever(FakeStore(), FakeEmbedder(), rrf_k=0)    
+
+def test_hybrid_filters_superseded_policy_before_fusion():
+    class FakeStore:
+        def count(self):
+            return 3
+
+        def all_chunks(self):
+            return [
+                Chunk("returns.md", 2, "Old opened-item rules."),
+                Chunk(
+                    "returns-opened-items.md",
+                    2,
+                    "New opened-item rules.",
+                ),
+                Chunk("returns.md", 3, "Non-returnable items."),
+            ]
+
+        def query(self, vector, k):
+            return [
+                Hit(
+                    "returns.md#2",
+                    "returns.md",
+                    "Old opened-item rules.",
+                    0.9,
+                ),
+                Hit(
+                    "returns-opened-items.md#2",
+                    "returns-opened-items.md",
+                    "New opened-item rules.",
+                    0.8,
+                ),
+                Hit(
+                    "returns.md#3",
+                    "returns.md",
+                    "Non-returnable items.",
+                    0.7,
+                ),
+            ][:k]
+
+    class FakeEmbedder:
+        def embed_query(self, question):
+            return [1.0, 0.0]
+
+    hybrid = HybridRetriever(
+        FakeStore(),
+        FakeEmbedder(),
+        candidate_k=2,
+    )
+
+    hits = hybrid.retrieve(
+        "What is the return window for opened items?",
+        k=3,
+    )
+
+    ids = {hit.id for hit in hits}
+
+    assert "returns.md#2" not in ids
+    assert "returns-opened-items.md#2" in ids
+    assert "returns.md#3" in ids

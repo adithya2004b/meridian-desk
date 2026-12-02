@@ -57,3 +57,21 @@
 - Break It: exact SKU search misses (its own row ranked 6th of 200), absolute scores aren't thresholdable, vague/noisy top-4, citations prove retrieval not support, table question worked (whole table fit one chunk). Retrieval quality is unmeasured: doc-level hit@4 was 10/10 on easy questions, which is a ceiling, not a score.
 - Tests: 119 passing.
 - Git: branch ch04-naive-rag, PR to main, tag ch04 (once merged).
+
+## 2026-12-02: Challenge 5, advanced RAG
+
+- Added structure-aware chunking and policy metadata (policy ID and
+  effective date). Ingestion now updates metadata without re-embedding
+  unchanged chunk text.
+- Added scope-aware precedence filtering for the newer opened-items
+  policy while retaining the standard policy outside that scope.
+- Completed hybrid retrieval, RRF, cross-encoder reranking and
+  conversational query rewriting.
+- Evaluated 40 golden questions: dense + policy filtering Recall@5
+  0.925 / MRR 0.833; hybrid 0.925 / 0.848; hybrid + reranking
+  1.000 / 0.958.
+- Policy spot check returned the 14-day window and 20% restocking fee
+  under the policy effective 2026-08-01.
+- Test suite: 163 passing (latest reported run).
+- Remaining: answer-faithfulness evaluation, retrieval ablation and
+  broader validation of explicit policy supersession explanations.

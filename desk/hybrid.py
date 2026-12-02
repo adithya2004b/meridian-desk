@@ -9,6 +9,7 @@ from rank_bm25 import BM25Okapi
 
 from desk.chunking import Chunk
 from desk.retrieve import Hit, retrieve as dense_retrieve
+from desk.policy_filter import filter_policy_hits, is_policy_scoped_query
 
 
 def tokenize(text: str) -> list[str]:
@@ -104,8 +105,6 @@ def reciprocal_rank_fusion(
     return results[:limit] if limit is not None else results
 
 class HybridRetriever:
-    """Combine dense and BM25 retrieval using Reciprocal Rank Fusion."""
-
     def __init__(
         self,
         store,
@@ -129,21 +128,32 @@ class HybridRetriever:
         self.bm25 = BM25Retriever(chunks)
 
     def retrieve(self, question: str, k: int = 5) -> list[Hit]:
-        """Retrieve candidates from both methods and fuse their rankings."""
+        """Retrieve, policy-filter and fuse dense and BM25 rankings."""
         if k <= 0:
             raise ValueError("k must be greater than zero")
+
+        # Use the full corpus for policy-specific questions.
+        candidate_k = (
+            self.store.count()
+            if is_policy_scoped_query(question)
+            else self.candidate_k
+        )
 
         dense_hits = dense_retrieve(
             self.store,
             self.embedder,
             question,
-            k=self.candidate_k,
+            k=candidate_k,
         )
 
         bm25_hits = self.bm25.retrieve(
             question,
-            k=self.candidate_k,
+            k=candidate_k,
         )
+
+        # Filter both rankings before RRF.
+        dense_hits = filter_policy_hits(question, dense_hits)
+        bm25_hits = filter_policy_hits(question, bm25_hits)
 
         return reciprocal_rank_fusion(
             [dense_hits, bm25_hits],

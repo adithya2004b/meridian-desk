@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 from statistics import mean
 from typing import Callable, Sequence
+from desk.retrieve import retrieve
+from desk.policy_filter import filter_policy_hits, is_policy_scoped_query
 
 GOLDEN_SET = Path("evals/retrieval_golden.json")
 K = 5
@@ -202,10 +204,22 @@ def main(argv: list[str] | None = None) -> int:
 
     else:
         def search(question: str, k: int) -> list[str]:
-            return [
-                hit.id
-                for hit in retrieve(store, embedder, question, k=k)
-            ]
+            candidate_k = (
+                store.count()
+                if is_policy_scoped_query(question)
+                else k
+            )
+
+            candidates = retrieve(
+                store,
+                embedder,
+                question,
+                k=candidate_k,
+            )
+
+            filtered_hits = filter_policy_hits(question, candidates)
+
+            return [hit.id for hit in filtered_hits[:k]]
 
     report = evaluate(golden, search, k=K)
     report["retriever"] = (
