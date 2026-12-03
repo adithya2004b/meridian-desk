@@ -569,3 +569,57 @@ once in round 1, and returned 20 matching ball bearings.
    let the model decide which tools to call and explain their results.
 6. Test tools independently and verify the complete workflow against the
    actual model and provider endpoint.
+
+## Challenge 7 — Break It experiments
+
+### 1. Reusing order tools in an IDE assistant
+
+**Observation:** The Challenge 7 tools are ordinary Python functions registered
+inside Meridian Desk's own tool-calling layer. An external IDE assistant cannot
+automatically discover or invoke them.
+
+**Finding:** The tools are coupled to the application that owns their dispatch
+logic. Reuse requires an exposed interface or adapter with a defined tool
+schema and authentication. MCP is a potential standard solution, explored in
+Challenge 8. This was an architectural inspection, not a live IDE integration
+test.
+
+### 2. Adding a third-party capability: GitHub API
+
+**Experiment:** Created and ran `experiments/github_probe.py`, a standalone
+read-only GitHub REST API probe using Python's standard-library `urllib` and
+`json`.
+
+**Observed result:**
+- Repository: `python/cpython`
+- Stars: 78,228
+- Open issues: 9,404
+- Default branch: `main`
+- Custom glue: 14 physical lines (`wc -l`)
+
+The API request succeeded without installing an additional dependency.
+
+**Finding:** A basic third-party API call is straightforward, but this probe
+is standalone. It is not registered as a Meridian Desk agent tool and does
+not yet provide reusable tool discovery, shared schemas, or authentication
+management.
+
+### 3. Five agents and ten systems
+
+**Calculation:** With direct point-to-point integrations, five agents
+connecting independently to ten systems require:
+
+5 x 10 = 50 integrations.
+
+**Finding:** This illustrates how custom integration work grows as agents
+and systems multiply. A shared protocol can standardize connections and
+reduce duplicated integration logic. The exact number of components depends
+on the architecture.
+
+### Break It — outcome
+
+- GitHub API probe: executed successfully.
+- Custom glue measured: 14 physical lines.
+- IDE assistant reuse: architectural limitation identified; no live integration.
+- Five-agent/ten-system calculation: 50 direct integrations.
+- Challenge 7 implementation and tag remain unchanged.
