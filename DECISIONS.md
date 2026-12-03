@@ -136,3 +136,41 @@ endpoint.
 the existing non-tool chat and RAG paths retain their Chat Completions
 implementation. Tool schema formats and request handling are API-specific.
 Compatibility must be verified against the configured provider and model.
+
+## D18 — Bound the agent loop at the application layer (Ch07)
+
+**Decision:** Enforce maximum tool rounds, cumulative token usage,
+elapsed time, and repeated identical tool-call detection in the
+application-controlled agent loop.
+
+**Why:** A model can repeatedly request tools or fail to make progress.
+Application-level limits prevent unbounded execution and provide
+explicit stop reasons.
+
+**Trade-off:** A valid but complex task may stop before completion.
+The stop reason and available progress should be reported honestly.
+
+## D19 — Email drafting must not send email (Ch07)
+
+**Decision:** `draft_email` writes a local `.eml` file under `outbox/`.
+It does not send email.
+
+**Why:** Draft creation is useful for testing agent workflows without
+introducing external side effects or accidentally contacting customers.
+
+**Trade-off:** Sending and delivery tracking are not part of this challenge.
+
+## D20 — Filter customer orders in SQLite before returning them (Ch07)
+
+**Decision:** Add optional `min_delay_days` filtering to `search_orders`.
+Calculate actual or projected delay in SQL and filter matching orders
+before retrieving their line items.
+
+**Why:** Returning every customer order creates unnecessarily large
+tool results and consumes the agent's token budget. Database-side
+filtering reduces the data passed to the model.
+
+**Trade-off:** The tool's delay calculation and threshold semantics
+must remain consistent with the policy's calendar-day definition.
+The threshold is exclusive: a value of 5 returns delays greater than
+5 days, not delays equal to 5 days.

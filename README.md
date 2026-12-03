@@ -199,6 +199,29 @@ loop has a maximum of 8 rounds to prevent unbounded execution.
 
 --tools and --rag are mutually exclusive modes.
 
+## Challenge 7: Agent loop
+
+Run the bounded agent with access to customer orders, catalog, stock,
+calculations, policies, and local email drafting:
+
+```bash
+desk chat --tools
+```
+- A multi-round agent loop that executes tool calls and returns results
+  to the model until it produces a final answer.
+- Execution safeguards for maximum tool rounds, token usage,
+  elapsed time, and repeated identical tool calls.
+- search_orders, which searches customer orders by name and optionally
+  filters orders by minimum delay days in SQLite.
+- draft_email, which saves an .eml draft under outbox/ and never sends it.
+- Agentic RAG through search_policies, allowing the agent to decide
+  when policy retrieval is needed.
+- A per-tool execution trace showing arguments, result size, and token usage.
+The order-search delay filter is exclusive: min_delay_days=5 returns
+orders delayed by more than five days.
+
+Email drafts are local files. The agent does not send emails.
+
 ## Tests
 ```bash
 pytest -q        # no network, no API cost

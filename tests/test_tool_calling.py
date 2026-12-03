@@ -2,6 +2,7 @@
 
 import json
 from types import SimpleNamespace
+from pathlib import Path
 
 from desk import tool_calling
 
@@ -168,9 +169,14 @@ def test_run_tool_calling_stops_at_maximum_tool_rounds(monkeypatch):
         ]
     )
 
+    second_response = make_response(
+        tool_calls=[
+            make_tool_call("call_2", "check_stock", {"sku": "MS-OTHER"})
+        ]
+    )
     client = FakeClient([
         repeated_tool_response,
-        repeated_tool_response,
+        second_response,
     ])
 
     result = tool_calling.run_tool_calling(
@@ -184,3 +190,123 @@ def test_run_tool_calling_stops_at_maximum_tool_rounds(monkeypatch):
     assert result.tool_calls == 1
     assert result.tool_rounds == 1
     assert len(client.requests) == 2
+
+
+def test_draft_email_saves_file_without_sending(tmp_path):
+    result = tool_calling.execute_tool(
+        "draft_email",
+        {
+            "to": "customer@example.com",
+            "subject": "Order update",
+            "body": "Your order is being reviewed.",
+        },
+        outbox_dir=tmp_path,
+    )
+
+    assert result["status"] == "saved"
+    assert result["sent"] is False
+
+    saved_file = tmp_path / Path(result["path"]).name
+    assert saved_file.exists()
+    content = saved_file.read_text()
+    assert "To: customer@example.com" in content
+    assert "Subject: Order update" in content
+    assert "Your order is being reviewed." in content
+
+
+def test_run_tool_calling_stops_on_repeated_identical_tool_call(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        tool_calling,
+        "check_stock",
+        lambda sku: calls.append(sku) or {"sku": sku, "stock": 10},
+    )
+
+    response = make_response(
+        tool_calls=[
+            make_tool_call("call_1", "check_stock", {"sku": "MS-BRG-0280"})
+        ]
+    )
+    client = FakeClient([response, response])
+
+    result = tool_calling.run_tool_calling(
+        client,
+        "test-model",
+        [{"role": "user", "content": "Check stock."}],
+    )
+
+    assert result.stop_reason == "repeated_tool_call"
+    assert result.tool_calls == 1
+    assert calls == ["MS-BRG-0280"]
+    assert len(result.trace) == 1
+
+
+def test_run_tool_calling_stops_when_token_budget_is_reached():
+    response = make_response(
+        tool_calls=[
+            make_tool_call("call_1", "check_stock", {"sku": "MS-BRG-0280"})
+        ],
+        input_tokens=10,
+        output_tokens=5,
+    )
+    client = FakeClient([response])
+
+    result = tool_calling.run_tool_calling(
+        client,
+        "test-model",
+        [{"role": "user", "content": "Check stock."}],
+        max_total_tokens=10,
+    )
+
+    assert result.stop_reason == "token_budget"
+    assert result.tool_calls == 0
+
+
+def test_run_tool_calling_stops_when_time_budget_is_reached(monkeypatch):
+    client = FakeClient([])
+
+    # Simulate time advancing beyond the budget before the first request.
+    clock_values = iter([0.0, 1.0, 1.0])
+    monkeypatch.setattr(
+        tool_calling.time,
+        "perf_counter",
+        lambda: next(clock_values),
+    )
+
+    result = tool_calling.run_tool_calling(
+        client,
+        "test-model",
+        [{"role": "user", "content": "Do something."}],
+        max_elapsed_s=0.5,
+    )
+
+    assert result.stop_reason == "time_budget"
+    assert len(client.requests) == 0
+
+
+def test_execute_tool_searches_orders_by_customer_name(monkeypatch):
+    monkeypatch.setattr(
+        tool_calling,
+        "search_orders",
+        lambda customer_name: {
+            "count": 1,
+            "orders": [{"order_id": "TEST-100"}],
+        },
+    )
+
+    result = tool_calling.execute_tool(
+        "search_orders",
+        {"customer_name": "Test Customer"},
+    )
+
+    assert result["count"] == 1
+    assert result["orders"][0]["order_id"] == "TEST-100"
+
+
+def test_search_orders_is_exposed_in_tool_schema():
+    definition = next(
+        item for item in tool_calling.TOOL_DEFINITIONS
+        if item["function"]["name"] == "search_orders"
+    )
+
+    assert "customer_name" in definition["function"]["parameters"]["required"]
