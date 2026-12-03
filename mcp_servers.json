@@ -1,0 +1,19 @@
+
+{
+  "mcpServers": {
+    "meridian-ops": {
+      "transport": "stdio",
+      "command": "python",
+      "args": ["-m", "desk.mcp_server"]
+    },
+    "filesystem": {
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/home/adithya/meridian-desk/data/mcp_workspace"
+      ]
+    }
+  }
+}

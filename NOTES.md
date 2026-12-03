@@ -623,3 +623,69 @@ on the architecture.
 - IDE assistant reuse: architectural limitation identified; no live integration.
 - Five-agent/ten-system calculation: 50 direct integrations.
 - Challenge 7 implementation and tag remain unchanged.
+
+---
+
+## Challenge 8 — Model Context Protocol (MCP)
+
+### Implementation: MCP server and dynamic client
+
+**Goal:** Expose Meridian business capabilities through MCP so different clients can discover and use the same tools. Keep business-tool definitions out of the agent implementation.
+
+**Built**
+- `desk/mcp_server.py`: `meridian-ops` MCP server.
+- 7 tools: `get_order`, `search_orders`, `search_catalog`, `check_stock`, `calculate`, `search_policies`, `draft_email`.
+- 12 policy resources, using `policy://<policy-name>` URIs.
+- `delay-apology` prompt with customer/order/delivery arguments.
+- stdio and Streamable HTTP transports.
+- HTTP bearer-token authentication and read/write scopes.
+- Stateless HTTP configuration.
+- `desk/mcp_client.py`: loads server definitions from JSON, connects to configured servers, discovers tools and builds the agent's tool definitions dynamically.
+- `mcp_servers.json`: configures Meridian Ops and the filesystem MCP server.
+- `.vscode/mcp.json`: configures Meridian Ops for VS Code MCP clients.
+
+### Commands: run the Meridian MCP server
+
+stdio:
+```bash
+python -m desk.mcp_server
+```
+### Commands: run Streamable HTTP
+
+Set the development tokens:
+```bash
+export DESK_MCP_READ_TOKEN="replace-with-read-token"
+export DESK_MCP_WRITE_TOKEN="replace-with-write-token"
+```
+Start the server:
+```bash
+python -m desk.mcp_server --transport streamable-http --host 127.0.0.1 --port 8001
+```
+
+Happened: HTTP client verification
+Used a separate temporary configuration at /tmp/meridian-http-test.json, leaving the main mcp_servers.json unchanged.
+
+Client test:
+```bash
+python - <<'PY'
+import asyncio
+from desk.mcp_client import MCPToolRegistry
+
+async def main():
+    async with MCPToolRegistry("/tmp/meridian-http-test.json") as registry:
+        print("Discovered tools:", len(registry.definitions))
+        print("Tool names:", sorted(registry.clients))
+        result = await registry.call_tool(
+            "calculate", {"expression": "125 * 4"}
+        )
+        print("Calculation result:", result)
+
+asyncio.run(main())
+PY
+```
+Observed: 7 tools discovered. The calculation returned structured content:
+{"expression": "125 * 4", "result": 500}
+
+Two separate client connections were also tested:
+- Connection 1 discovered 7 tools and calculated 1 * 10 = 10.
+- Connection 2 independently discovered 7 tools and calculated 2 * 10 = 20.

@@ -113,3 +113,23 @@
 - Tests: 207 passing.
 - Remaining acceptance checks: complete Apex workflow with stock checks
   and eight local drafts; impossible-task budget stop with progress report.
+
+## 2026-12-03: Challenge 8 — Model Context Protocol (MCP)
+
+- Implemented the `meridian-ops` MCP server in `desk/mcp_server.py`.
+- Exposed seven business tools, twelve policy resources and the
+  `delay-apology` prompt.
+- Added stdio and stateless Streamable HTTP transports, targeting
+  protocol revision `2026-07-28`.
+- Added HTTP bearer-token authentication with `desk:read` and
+  `desk:write` scopes. Verified unauthenticated requests are rejected,
+  read access works, and read-only credentials cannot invoke
+  `draft_email`.
+- Refactored the agent to discover tools dynamically through
+  `desk/mcp_client.py` and `mcp_servers.json`.
+- Added a third-party filesystem MCP server configuration.
+- Verified server tools, resources and prompt using MCP Inspector.
+- Verified the same Meridian MCP server from VS Code with GitHub
+  Copilot Chat.
+- Verified independent stateless HTTP client connections.
+- Full test suite: 202 passing.
