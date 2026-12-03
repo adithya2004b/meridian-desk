@@ -177,3 +177,57 @@ allows at most 8 tool-call rounds.
 
 CLI: --tools enables tool-calling chat. It is mutually exclusive
 with --rag, so the two modes cannot be enabled together.
+
+## Ch07: bounded agent loop
+
+```mermaid
+flowchart TD
+    U[User request] --> CLI[cli.py]
+    CLI --> LOOP[tool_calling.py: agent loop]
+    LOOP --> API[Responses API]
+    API -->|Final answer| A[CLI response]
+    API -->|Function calls| V[Pydantic validation]
+    V --> D{Tool dispatcher}
+    D --> O[Order search / lookup]
+    D --> C[Catalog and stock]
+    D --> M[Safe calculator]
+    D --> P[Policy retrieval]
+    D --> E[Local email draft]
+    O & C & M & P & E --> R[Tool result]
+    R --> LOOP
+```
+
+**Agent loop:** run_tool_calling sends the conversation input and
+available function definitions to the Responses API. Function calls are
+validated with Pydantic, dispatched to Python tools, and returned to the
+model using their call IDs. The loop continues until a final response or
+a stop condition is reached.
+
+**Execution safeguards:** the loop limits tool rounds, cumulative token
+usage, and elapsed time. It also detects repeated identical tool calls
+with the same arguments to prevent unproductive repetition.
+
+**Order search:** search_orders performs customer-name matching and
+calculates actual or projected delay in SQLite. Its optional
+min_delay_days parameter filters orders before line items are fetched.
+This reduces unnecessary data sent to the model.
+
+**Policy retrieval:** search_policies exposes the existing Ch05 retrieval
+pipeline as an agent tool. The model decides when to retrieve policy
+information and can issue a focused follow-up search when necessary.
+
+**Email drafting:** draft_email writes a local .eml file under
+outbox/. It does not connect to an email service or send messages.
+
+**Trace:** each executed tool call records its name, arguments, result
+size, round, token usage, status, and execution duration. The CLI prints
+a compact trace to stderr.
+
+**Boundaries:** tool argument validation and dispatch are deterministic.
+The model decides which tools to call and how to use their results.
+Email delivery is deliberately outside the system.
+
+**Validation status:** the filtered Apex order search was verified with
+one tool call, returning eight qualifying orders in 3,155 characters.
+The complete multi-order drafting workflow and impossible-task budget
+stop remain outstanding end-to-end acceptance checks.

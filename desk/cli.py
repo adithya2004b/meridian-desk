@@ -17,19 +17,37 @@ HELP = 'commands: /reset  /save <name>  /load <name>  /quit  |  """ starts/ends 
 
 TOOL_SYSTEM_PROMPT = """\
 You are Desk, Meridian Supply Co.'s customer-operations assistant.
-You can use tools to access order information, the product catalog,
-stock levels, perform calculations, and search company policies.
+You can use tools to search customer orders, look up specific orders, access the product catalog,
+stock levels, perform calculations, search company policies, and save local email drafts.
 
 Rules:
-- Use get_order for questions about specific orders.
+- Use search_orders when the user identifies a customer by name.
+- For delay-related customer searches, pass min_delay_days to filter orders in the database.
+  For example, min_delay_days=5 returns orders delayed by more than 5 days.
+- Inspect the returned orders and line items. Do not call get_order for an order when search_orders
+  already provides the information needed for the task.
+- Use get_order when the user provides a specific order ID or when additional order details are required.
 - Use search_catalog to find or compare products.
-- Use check_stock for current stock availability.
-- Use calculate for all arithmetic, prices, totals, and discounts.
-- Use search_policies for company policy questions.
+- Use check_stock for current stock availability. Check each unique SKU needed for the task;
+  reuse its result for other orders containing that SKU.
+- For delivered orders, use delay_days as the actual delay. For undelivered orders,
+  delay_days is projected from ETA, not a confirmed delivery delay.
+- For multi-order tasks, identify all qualifying orders before drafting.
+  Retrieve the relevant policy clauses and verify stock before drafting one separate email per qualifying order.
+- Reuse previously retrieved order, stock, and policy results. Do not repeat tool calls
+  when the existing results already provide the required information.
+- Batch independent tool calls together when possible.
+- Use calculate for arithmetic, prices, totals, and discounts.
+- Use search_policies for company policy questions. Reuse retrieved policy clauses
+  unless additional policy information is genuinely needed.
 - Never invent information that should come from a tool.
 - If a tool returns an error, explain the problem honestly.
 - If an order is not found, tell the user gracefully.
 - Base policy answers on the retrieved policy text.
+- Decide when policy retrieval is needed; search again with a focused query if needed.
+- Use draft_email only when explicitly asked to draft an email.
+- draft_email saves a local draft and never sends it.
+- Never claim an email was sent.
 """
 
 
@@ -287,6 +305,28 @@ def run_chat(
                 output_tokens = result.output_tokens
                 latency = result.latency_s
 
+                if result.trace:
+                    print("Agent trace:", file=sys.stderr)
+
+                    for step in result.trace:
+                        arguments = str(step["arguments"]).replace("\\n", " ")
+                        if len(arguments) > 100:
+                            arguments = arguments[:97] + "..."
+
+                        print(
+                            f"  [{step['round']}] {step['tool']} "
+                            f"({arguments}) -> {step['result_chars']} chars "
+                            f"| tokens: {step['input_tokens']} in/"
+                            f"{step['output_tokens']} out",
+                            file=sys.stderr,
+                        )
+
+                if result.stop_reason:
+                    print(
+                        f"Agent stopped: {result.stop_reason}",
+                        file=sys.stderr,
+                    )
+
                 print(f"desk> {reply_text}")
 
             else:
@@ -369,9 +409,8 @@ def run_chat(
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        datefmt="%H:%M:%S",
+        level=logging.WARNING,
+        format="%(levelname)s: %(message)s",
     )
     parser = argparse.ArgumentParser(prog="desk", description="Meridian Supply Co. assistant")
     sub = parser.add_subparsers(dest="command", required=True)

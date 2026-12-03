@@ -279,6 +279,8 @@ def test_tool_chat_passes_policy_retriever_to_tool_engine(monkeypatch, capsys):
             input_tokens=12,
             output_tokens=7,
             latency_s=0.3,
+            trace=[],
+            stop_reason=None,
         )
 
     monkeypatch.setattr(

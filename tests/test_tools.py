@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from desk.tools import get_order, search_catalog, check_stock, calculate, search_policies
+from desk.tools import get_order, search_orders, search_catalog, check_stock, calculate, search_policies
 
 
 @pytest.fixture
@@ -354,3 +354,85 @@ def test_search_policies_with_invalid_limit():
     result = search_policies("Return policy", retriever, k=0)
 
     assert result["error"]["code"] == "invalid_limit"
+
+
+def test_search_orders_returns_customer_orders_and_projected_delay(orders_db):
+    result = search_orders("Test Customer", orders_db)
+
+    assert result["count"] == 1
+    order = result["orders"][0]
+    assert order["order_id"] == "TEST-100"
+    assert order["customer_email"] == "test@example.com"
+    assert order["delay_basis"] == "projected"
+    assert order["delay_days"] == -1
+    assert order["items"][0]["sku"] == "SKU-001"
+
+
+def test_search_orders_uses_actual_delay_for_delivered_orders(orders_db):
+    with sqlite3.connect(orders_db) as connection:
+        connection.execute(
+            "UPDATE orders SET delivered_date = ? WHERE id = ?",
+            ("2026-08-15", "TEST-100"),
+        )
+
+    result = search_orders("Test Customer", orders_db)
+    order = result["orders"][0]
+
+    assert order["delay_basis"] == "actual"
+    assert order["delay_days"] == 5
+
+
+def test_search_orders_returns_empty_list_for_unknown_customer(orders_db):
+    result = search_orders("Unknown Customer", orders_db)
+
+    assert result["count"] == 0
+    assert result["orders"] == []
+
+
+def test_search_orders_rejects_empty_customer_name(orders_db):
+    result = search_orders("   ", orders_db)
+
+    assert result["error"]["code"] == "invalid_customer_name"
+
+def test_search_orders_filters_by_minimum_delay(orders_db):
+    with sqlite3.connect(orders_db) as connection:
+        connection.execute(
+            "UPDATE orders SET eta = ? WHERE id = ?",
+            ("2026-08-16", "TEST-100"),
+        )
+
+    result = search_orders(
+        "Test Customer",
+        orders_db,
+        min_delay_days=5,
+    )
+
+    assert result["count"] == 1
+    assert result["orders"][0]["delay_days"] == 6
+
+
+def test_search_orders_excludes_orders_at_delay_threshold(orders_db):
+    with sqlite3.connect(orders_db) as connection:
+        connection.execute(
+            "UPDATE orders SET delivered_date = ? WHERE id = ?",
+            ("2026-08-15", "TEST-100"),
+        )
+
+    result = search_orders(
+        "Test Customer",
+        orders_db,
+        min_delay_days=5,
+    )
+
+    assert result["count"] == 0
+    assert result["orders"] == []
+
+
+def test_search_orders_rejects_negative_delay_threshold(orders_db):
+    result = search_orders(
+        "Test Customer",
+        orders_db,
+        min_delay_days=-1,
+    )
+
+    assert result["error"]["code"] == "invalid_min_delay_days"

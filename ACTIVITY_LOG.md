@@ -93,3 +93,23 @@
 - Live catalog retest returned 20 ball bearings with one tool call in
   the first round.
 - Tests: 194 passing.
+
+## 2026-12-03: Challenge 7 — The agent loop
+
+- Extended the tool-calling engine into a bounded multi-round agent loop.
+- Added execution safeguards for tool rounds, token usage, elapsed time,
+  and repeated identical tool calls.
+- Added `draft_email`, which saves local `.eml` drafts and never sends them.
+- Exposed policy retrieval as an agent tool using the Ch05 retriever.
+- Added customer order search with actual/projected delay calculation
+  and optional database-side `min_delay_days` filtering.
+- Reduced the Apex filtered-search result from 45,781 to 3,155 characters.
+  The controlled search returned eight qualifying orders in one tool call:
+  five actual delays and three projected delays.
+- Updated agent instructions to reuse tool results and avoid
+  unnecessary repeated lookups.
+- Improved CLI trace output to show tool, arguments, result size,
+  and token usage without noisy HTTP logging.
+- Tests: 207 passing.
+- Remaining acceptance checks: complete Apex workflow with stock checks
+  and eight local drafts; impossible-task budget stop with progress report.

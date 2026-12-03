@@ -5,6 +5,8 @@ import csv
 import math
 import json
 import sqlite3
+import uuid
+from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +84,129 @@ def get_order(
 
 DEFAULT_CATALOG_PATH = Path(__file__).resolve().parent.parent / "data" / "catalog.csv"
 
+
+
+
+def search_orders(
+    customer_name: str,
+    db_path=DEFAULT_DB_PATH,
+    min_delay_days: int | None = None,
+) -> dict[str, Any]:
+    """Find customer orders, optionally filtering by minimum delay.
+
+    Delay is actual when delivered_date exists; otherwise it is projected
+    from ETA. The database is opened read-only.
+    """
+
+    customer_name = customer_name.strip()
+
+    if not customer_name:
+        return {
+            "error": {
+                "code": "invalid_customer_name",
+                "message": "Customer name cannot be empty.",
+            }
+        }
+
+    if min_delay_days is not None and min_delay_days < 0:
+        return {
+            "error": {
+                "code": "invalid_min_delay_days",
+                "message": "Minimum delay days cannot be negative.",
+            }
+        }
+
+    db_uri = f"{Path(db_path).resolve().as_uri()}?mode=ro"
+
+    try:
+        with sqlite3.connect(db_uri, uri=True) as connection:
+            connection.row_factory = sqlite3.Row
+
+            rows = connection.execute(
+                """
+                WITH matched_orders AS (
+                    SELECT
+                        o.id AS order_id,
+                        o.status,
+                        o.promised_date,
+                        o.delivered_date,
+                        o.eta,
+                        o.total,
+                        c.name AS customer_name,
+                        c.email AS customer_email,
+                        CASE
+                            WHEN o.delivered_date IS NOT NULL
+                                THEN CAST(
+                                    julianday(o.delivered_date)
+                                    - julianday(o.promised_date) AS INTEGER
+                                )
+                            WHEN o.eta IS NOT NULL
+                                THEN CAST(
+                                    julianday(o.eta)
+                                    - julianday(o.promised_date) AS INTEGER
+                                )
+                            ELSE NULL
+                        END AS delay_days,
+                        CASE
+                            WHEN o.delivered_date IS NOT NULL THEN 'actual'
+                            WHEN o.eta IS NOT NULL THEN 'projected'
+                            ELSE NULL
+                        END AS delay_basis
+                    FROM orders AS o
+                    JOIN customers AS c ON c.id = o.customer_id
+                    WHERE c.name LIKE ? COLLATE NOCASE
+                )
+                SELECT *
+                FROM matched_orders
+                WHERE (? IS NULL OR delay_days > ?)
+                ORDER BY promised_date, order_id
+                """,
+                (
+                    f"%{customer_name}%",
+                    min_delay_days,
+                    min_delay_days,
+                ),
+            ).fetchall()
+
+            orders = {
+                row["order_id"]: dict(row) | {"items": []}
+                for row in rows
+            }
+
+            if orders:
+                placeholders = ",".join("?" for _ in orders)
+
+                item_rows = connection.execute(
+                    f"""
+                    SELECT order_id, sku, quantity, line_total
+                    FROM order_lines
+                    WHERE order_id IN ({placeholders})
+                    ORDER BY order_id, line_no
+                    """,
+                    tuple(orders),
+                ).fetchall()
+
+                for item in item_rows:
+                    orders[item["order_id"]]["items"].append({
+                        "sku": item["sku"],
+                        "quantity": item["quantity"],
+                        "line_total": item["line_total"],
+                    })
+
+        return {
+            "customer_name_query": customer_name,
+            "min_delay_days": min_delay_days,
+            "count": len(orders),
+            "orders": list(orders.values()),
+        }
+
+    except sqlite3.Error:
+        return {
+            "error": {
+                "code": "database_error",
+                "message": "Could not search the order database.",
+            }
+        }
 
 def search_catalog(
     query: str,
@@ -320,4 +445,54 @@ def search_policies(
             }
             for hit in hits
         ],
+    }
+
+
+DEFAULT_OUTBOX_DIR = Path(__file__).resolve().parent.parent / "outbox"
+
+
+def draft_email(
+    to: str,
+    subject: str,
+    body: str,
+    outbox_dir: str | Path = DEFAULT_OUTBOX_DIR,
+) -> dict[str, Any]:
+    """Save an email draft locally. This function never sends email."""
+
+    for field_name, value in (
+        ("to", to),
+        ("subject", subject),
+        ("body", body),
+    ):
+        if not isinstance(value, str) or not value.strip():
+            return {
+                "error": {
+                    "code": "invalid_email_field",
+                    "message": f"{field_name} cannot be empty.",
+                }
+            }
+
+    if any(char in to or char in subject for char in ("\\n", "\\r")):
+        return {
+            "error": {
+                "code": "invalid_email_header",
+                "message": "Email address and subject cannot contain newlines.",
+            }
+        }
+
+    message = EmailMessage()
+    message["To"] = to.strip()
+    message["Subject"] = subject.strip()
+    message.set_content(body)
+
+    directory = Path(outbox_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+
+    path = directory / f"{uuid.uuid4().hex}.eml"
+    path.write_bytes(message.as_bytes())
+
+    return {
+        "status": "saved",
+        "sent": False,
+        "path": str(path),
     }
