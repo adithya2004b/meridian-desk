@@ -174,3 +174,15 @@ filtering reduces the data passed to the model.
 must remain consistent with the policy's calendar-day definition.
 The threshold is exclusive: a value of 5 returns delays greater than
 5 days, not delays equal to 5 days.
+
+## D21 — Use MCP as the business-tool integration boundary (Ch08)
+
+**Decision:** Expose Meridian business capabilities through an MCP server. The agent loads server definitions from configuration, discovers tool schemas at runtime, and dispatches calls to the server that owns each tool.
+
+**Why:** Business capabilities should not be duplicated as hard-coded tool definitions in each client. The same server can be reused by the custom agent, MCP Inspector and IDE clients.
+
+**Transport:** Use stdio for local process integrations and stateless Streamable HTTP for network clients.
+
+**Authentication and authorization:** Require bearer-token authentication for HTTP. Enforce `desk:read` for read operations and `desk:write` for email-draft creation on the server.
+
+**Trade-off:** Server configuration, credentials, process lifecycle and connection failures become operational responsibilities. Dynamic discovery also requires handling duplicate tool names and unavailable servers.

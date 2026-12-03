@@ -112,10 +112,9 @@ def run_chat(
 
     client = make_client(settings)
 
-    if rag or tools:
+    if rag:
         from desk.rag import SYSTEM_PROMPT as RAG_SYSTEM_PROMPT
         from desk.vectorstore import ChromaStore, FastEmbedder
-
         from desk.query_rewrite import rewrite_query
         from desk.rag import answer as rag_answer
 
@@ -154,10 +153,11 @@ def run_chat(
         elif retrieval_method != "dense":
             raise ValueError(f"Unknown retrieval method: {retrieval_method}")
 
-        if tools and retrieval_method == "dense":
-            retriever = DensePolicyRetriever(store, embedder)
+        chat_system_prompt = RAG_SYSTEM_PROMPT
 
-        chat_system_prompt = TOOL_SYSTEM_PROMPT if tools else RAG_SYSTEM_PROMPT
+    elif tools:
+        chat_system_prompt = TOOL_SYSTEM_PROMPT
+
     else:
         chat_system_prompt = SYSTEM_PROMPT
 
@@ -297,7 +297,6 @@ def run_chat(
                     client,
                     model,
                     to_send,
-                    retriever=retriever,
                 )
 
                 reply_text = result.text
@@ -476,10 +475,14 @@ def main(argv: list[str] | None = None) -> int:
         help="never drop the first exchange when the window slides",
     )
     args = parser.parse_args(argv)
-    if args.command == "chat" and not (args.rag or args.tools):
-        if args.rerank or args.retriever != "dense" or args.debug:
+    if args.command == "chat":
+        retrieval_options_used = (
+            args.rerank or args.retriever != "dense" or args.debug
+        )
+
+        if retrieval_options_used and not args.rag:
             print(
-                "--retriever, --rerank, and --debug require --rag or --tools",
+                "--retriever, --rerank, and --debug require --rag",
                 file=sys.stderr,
             )
             return 2

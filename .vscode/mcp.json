@@ -1,0 +1,10 @@
+{
+  "servers": {
+    "meridianOps": {
+      "type": "stdio",
+      "command": "/home/adithya/meridian-desk/.venv/bin/python",
+      "args": ["-m", "desk.mcp_server"],
+      "cwd": "/home/adithya/meridian-desk"
+    }
+  }
+}

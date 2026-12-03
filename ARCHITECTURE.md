@@ -231,3 +231,67 @@ Email delivery is deliberately outside the system.
 one tool call, returning eight qualifying orders in 3,155 characters.
 The complete multi-order drafting workflow and impossible-task budget
 stop remain outstanding end-to-end acceptance checks.
+
+## Ch08: Model Context Protocol (MCP)
+
+```mermaid
+flowchart TD
+    U[User request] --> CLI[cli.py: desk chat --tools]
+    CLI --> AGENT[tool_calling.py: bounded agent loop]
+    AGENT --> CLIENT[mcp_client.py: dynamic MCP client]
+    CONFIG[mcp_servers.json] --> CLIENT
+
+    CLIENT -->|stdio| LOCAL[meridian-ops MCP server]
+    CLIENT -->|stdio| FS[Third-party filesystem server]
+    HTTP[Streamable HTTP clients] --> AUTH[Bearer token authentication]
+    AUTH --> SERVER[meridian-ops MCP server]
+
+    LOCAL --> TOOLS[Business tools]
+    SERVER --> TOOLS
+    TOOLS --> ORD[Orders and catalog]
+    TOOLS --> STOCK[Stock and calculator]
+    TOOLS --> POLICY[Policy retrieval]
+    TOOLS --> EMAIL[Local email drafting]
+
+    SERVER --> RES[Policy resources]
+    SERVER --> PROMPT[delay-apology prompt]
+
+    TOOLS --> RESULT[Structured tool results]
+    RESULT --> CLIENT
+    CLIENT --> AGENT
+```
+
+**MCP server:** desk/mcp_server.py exposes the Meridian business
+capabilities through one MCP interface:
+- Seven tools for order operations, catalog search, stock checks,
+  calculation, policy search and local email drafting.
+- Twelve policy resources using policy:// URIs.
+- The delay-apology prompt for generating a delay-related response.
+Transports: the server supports stdio for local processes and
+Streamable HTTP for remote clients. HTTP runs in stateless mode, so
+requests do not depend on a persistent MCP session.
+
+Authentication and authorization: HTTP requests use bearer-token
+authentication. The read token receives desk:read; the write token
+receives both desk:read and desk:write. Read tools require the
+read scope, while draft_email requires the write scope.
+
+Dynamic MCP client: desk/mcp_client.py reads server definitions
+from mcp_servers.json, connects to configured servers, discovers
+their available tools and builds the tool definitions dynamically.
+The agent dispatches calls through the MCP client rather than
+maintaining its own hard-coded business-tool implementations.
+
+Third-party integration: the configuration also includes the
+filesystem MCP server, demonstrating that the client can discover
+capabilities from another MCP server.
+
+External clients: MCP Inspector was used to inspect tools,
+resources and prompts. VS Code with GitHub Copilot Chat was used
+to verify that an independent MCP-capable client can invoke the
+same Meridian server.
+
+Validation status: verified stdio discovery, HTTP transport,
+authentication and scope enforcement, independent stateless HTTP
+connections, Inspector access and VS Code tool invocation.
+The full test suite passed with 202 tests.
