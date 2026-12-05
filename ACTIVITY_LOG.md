@@ -133,3 +133,25 @@
   Copilot Chat.
 - Verified independent stateless HTTP client connections.
 - Full test suite: 202 passing.
+
+## 2026-12-05 — Challenge 9: Context Engineering and Memory
+
+Implemented the Challenge 9 context engineering and memory capabilities.
+
+- Added a context budget meter covering system prompts, tool definitions, conversation history and tool results.
+- Added tool-result hygiene to save oversized results and retain summaries and retrieval handles.
+- Implemented conversation compaction while preserving important task information.
+- Added on-demand tool discovery and loading.
+- Added persistent scratchpad support and re-reading after compaction.
+- Implemented customer-specific long-term memory with separate JSON storage.
+- Added provider prompt-cache usage tracking for cached input and cache-write tokens.
+
+Validation and experiments:
+- Verified a 60-round agent task preserves its first instruction through compaction.
+- Verified context estimates remain approximately stable after compaction.
+- Verified customer-memory persistence across separate runs and customer isolation.
+- Conducted a three-request provider prompt-cache experiment.
+- Recorded estimated prompt-caching savings of 54.63% using configured pricing.
+- Automated test suite: 210 tests passed.
+
+The prompt-cache cost comparison is an estimate, not an independently verified Azure invoice measurement. The cache experiment was standalone rather than an end-to-end application benchmark.

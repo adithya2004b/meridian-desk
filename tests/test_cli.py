@@ -265,8 +265,8 @@ def test_tool_chat_does_not_initialize_local_retriever(monkeypatch, capsys):
 
     tool_calls = []
 
-    def fake_run_tool_calling(client_arg, model, messages):
-        tool_calls.append((client_arg, model, messages))
+    def fake_run_tool_calling(client_arg, model, messages, **kwargs):
+        tool_calls.append((client_arg, model, messages, kwargs.get("customer_id")))
         return SimpleNamespace(
             text="Order MS-10001 has been delivered.",
             input_tokens=12,
@@ -293,7 +293,8 @@ def test_tool_chat_does_not_initialize_local_retriever(monkeypatch, capsys):
     assert result == 0
     assert len(tool_calls) == 1
 
-    called_client, called_model, messages = tool_calls[0]
+    called_client, called_model, messages, called_customer_id = tool_calls[0]
     assert called_client is client
     assert called_model == "test-model"
+    assert called_customer_id == "default"
     assert messages[-1]["content"] == "Where is order MS-10001?"

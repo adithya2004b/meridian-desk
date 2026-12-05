@@ -36,7 +36,8 @@ class MCPToolRegistry:
         self.config_path = config_path
         self._stack = None
         self.clients = {}
-        self.definitions = []
+        self.catalog = []
+        self.definitions_by_name = {}
 
     async def __aenter__(self):
         self._stack = AsyncExitStack()
@@ -97,19 +98,45 @@ class MCPToolRegistry:
                         )
 
                     self.clients[tool.name] = client
-                    self.definitions.append({
+
+                    self.catalog.append({
+                        "name": tool.name,
+                        "description": tool.description or "",
+                    })
+
+                    self.definitions_by_name[tool.name] = {
                         "type": "function",
                         "name": tool.name,
                         "description": tool.description or "",
                         "parameters": tool.input_schema,
                         "strict": False,
-                    })
+                    }
 
             return self
 
         except Exception:
             await self._stack.aclose()
             raise
+
+    def search_tools(self, query):
+        """Find tools by matching their names and descriptions."""
+        query_terms = query.strip().lower().split()
+
+        if not query_terms:
+            return []
+
+        matches = []
+        for tool in self.catalog:
+            searchable = f"{tool['name']} {tool['description']}".lower()
+
+            if all(term in searchable for term in query_terms):
+                matches.append(tool)
+
+        return matches
+
+    def get_tool_definition(self, name):
+        """Return the full schema for one discovered tool."""
+        return self.definitions_by_name.get(name)
 
     async def call_tool(self, name, arguments):
         """Execute a discovered tool on its owning MCP server."""

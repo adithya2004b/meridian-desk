@@ -186,3 +186,59 @@ The threshold is exclusive: a value of 5 returns delays greater than
 **Authentication and authorization:** Require bearer-token authentication for HTTP. Enforce `desk:read` for read operations and `desk:write` for email-draft creation on the server.
 
 **Trade-off:** Server configuration, credentials, process lifecycle and connection failures become operational responsibilities. Dynamic discovery also requires handling duplicate tool names and unavailable servers.
+
+## D22 — Context budget measurement
+
+**Decision:** Track estimated token usage separately for the system prompt, tool definitions, conversation history and tool results.
+
+**Why:** A single total token count does not reveal which component consumes the context window.
+
+**Trade-off:** Token estimates are useful for monitoring but may differ from provider-reported usage.
+
+## D23 — Tool-result hygiene
+
+**Decision:** Keep small tool results in conversation context and save oversized results to files, retaining a summary and result handle.
+
+**Why:** Large tool outputs can consume the context window unnecessarily.
+
+**Trade-off:** The agent must retrieve saved results when it needs the full content.
+
+## D24 — Bounded conversation compaction
+
+**Decision:** Compact older conversation history while preserving the task goal, important decisions, open items and identifiers.
+
+**Why:** Long-running conversations need to stay within the available context budget.
+
+**Trade-off:** Summaries may lose details, so important working information is preserved separately.
+
+## D25 — On-demand tool loading
+
+**Decision:** Discover available tools and load relevant tool definitions only when required.
+
+**Why:** Loading every tool definition into every request wastes context.
+
+**Trade-off:** Tool discovery adds an additional step before an unloaded tool can be used.
+
+## D26 — Persistent scratchpad
+
+**Decision:** Maintain working notes in notes.md and re-read them after compaction.
+
+**Why:** Important task state should survive conversation-history reduction.
+
+**Trade-off:** The agent must keep the notes accurate and avoid duplicating stale information.
+
+## D27 — Customer-specific long-term memory
+
+**Decision:** Store customer memories separately in JSON files under out/customer_memory/.
+
+**Why:** Relevant customer preferences should persist across separate runs without mixing information between customers.
+
+**Trade-off:** File-based storage is simple for this challenge but is not a substitute for a production memory database.
+
+## D28 — Provider-managed prompt caching
+
+**Decision:** Use provider-managed prompt caching and record cached input tokens and cache-write tokens from usage metadata.
+
+**Why:** Repeated stable prompt prefixes can reduce input-processing costs.
+
+**Trade-off:** Cache availability, eligibility and pricing depend on the provider and its caching rules.

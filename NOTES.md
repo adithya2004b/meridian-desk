@@ -689,3 +689,73 @@ Observed: 7 tools discovered. The calculation returned structured content:
 Two separate client connections were also tested:
 - Connection 1 discovered 7 tools and calculated 1 * 10 = 10.
 - Connection 2 independently discovered 7 tools and calculated 2 * 10 = 20.
+
+## Challenge 9 — Context Engineering and Memory
+
+### Implementation
+
+Implemented context engineering and memory capabilities in the agent:
+
+- **Budget meter:** Tracks estimated token usage for the system prompt, tool definitions, conversation history and tool results.
+- **Tool-result hygiene:** Keeps small results in context and saves oversized results to files with a summary and retrieval handle.
+- **Conversation compaction:** Summarizes older messages while preserving the goal, decisions, open items and important identifiers.
+- **Tools on demand:** Discovers available tools and loads relevant definitions only when required.
+- **Scratchpad:** Uses notes.md to preserve working information across compaction.
+- **Customer memory:** Reads and writes customer-specific JSON memory under out/customer_memory/.
+- **Prompt caching:** Tracks cached input tokens and cache-write tokens from provider usage metadata.
+
+### Compaction experiment
+
+A 60-round test verified that the agent preserves the first instruction while continuing through repeated tool calls and compaction.
+
+The context-token estimates showed:
+
+| Step | Before compaction fix | After compaction fix |
+|---|---:|---:|
+| 1 | 756 | 756 |
+| 25 | 777 | 777 |
+| 50 | 2,049 | 777 |
+| 60 | 2,314 | 777 |
+
+The test preserved the KEEP-STEP-1 instruction through all 60 rounds.
+
+These are estimated context token counts, not provider-billed token measurements.
+
+### Customer memory experiment
+
+Verified that a customer preference can be written and retrieved across separate runs.
+
+Example:
+- Customer preference: preferred_courier = BlueDart.
+- The preference was available in a subsequent run.
+- Customer isolation was verified by the automated test.
+
+This verifies persistence across separate runs; it does not represent a 24-hour elapsed-time test.
+
+### Prompt caching experiment
+
+A standalone provider experiment used three requests with a stable prompt prefix.
+
+| Request | Input tokens | Cached tokens | Cache-write tokens | Output tokens |
+|---|---:|---:|---:|---:|
+| 1 | 6,421 | 0 | 6,403 | 5 |
+| 2 | 6,421 | 6,403 | 0 | 5 |
+| 3 | 6,421 | 6,403 | 0 | 5 |
+
+The second and third requests achieved a 99.72% cached-input share.
+
+Using the configured token prices, the estimated costs were:
+
+| Scenario | Estimated cost |
+|---|---:|
+| Three requests without caching | $0.04641120 |
+| Three requests with caching | $0.02105532 |
+| Estimated savings | 54.63% |
+
+These calculations use configured pricing and provider-reported usage metadata. They are estimates, not independently verified Azure invoice amounts. The experiment was standalone rather than an end-to-end application benchmark.
+
+### Validation
+
+The automated test suite passed with 210 tests after the Challenge 9 implementation.
+
+The 60-round compaction test and customer-memory persistence test are included in the automated validation.

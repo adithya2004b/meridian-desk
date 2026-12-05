@@ -295,3 +295,50 @@ Validation status: verified stdio discovery, HTTP transport,
 authentication and scope enforcement, independent stateless HTTP
 connections, Inspector access and VS Code tool invocation.
 The full test suite passed with 202 tests.
+
+## Ch09: context engineering and memory
+
+```mermaid
+flowchart TD
+    USER[User request] --> CLI[CLI]
+    CLI --> AGENT[Bounded agent loop]
+    AGENT --> BUDGET[Context budget meter]
+    BUDGET --> PROMPT[System prompt and tool definitions]
+    BUDGET --> HISTORY[Conversation history]
+    BUDGET --> RESULTS[Tool results]
+
+    AGENT --> DISCOVERY[Tool discovery and on-demand loading]
+    DISCOVERY --> MCP[Dynamic MCP tool registry]
+    MCP --> AGENT
+
+    AGENT --> HYGIENE[Tool-result hygiene]
+    HYGIENE -->|Small result| CONTEXT[Model context]
+    HYGIENE -->|Large result| FILE[Saved full result]
+    FILE --> HANDLE[Summary and result handle]
+    HANDLE --> CONTEXT
+
+    AGENT --> COMPACT[Conversation compaction]
+    COMPACT --> SUMMARY[Goal, decisions, open items and IDs]
+    COMPACT --> SCRATCH[Re-read scratchpad]
+    SCRATCH --> NOTES[notes.md]
+
+    AGENT --> MEMORY[Customer memory tools]
+    MEMORY --> STORE[Customer-specific JSON memory]
+
+    AGENT --> API[Responses API]
+    API --> USAGE[Provider usage metadata]
+    USAGE --> CACHE[Cached input and cache-write tokens]
+```
+**Context budget meter:** Tracks estimated tokens used by the system prompt, tool definitions, conversation history and tool results.
+
+**Tool-result hygiene:** Small results remain in conversation context. Large results are saved to files, with a concise summary and handle retained in context.
+
+**Conversation compaction:** Summarizes older conversation history while preserving the goal, decisions, open items and important IDs. Scratchpad notes are re-read after compaction.
+
+**Tools on demand:** Discovers available tools and loads relevant definitions only when needed, reducing unnecessary context usage.
+
+**Scratchpad:** Maintains persistent working notes in notes.md so important task information survives conversation compaction.
+
+**Customer memory:** Stores customer-specific information separately in JSON files under out/customer_memory/. Relevant memories can be retrieved across separate runs.
+
+**Prompt-cache tracking:** Reads provider usage metadata to track cached input tokens and cache-write tokens, helping measure prompt-caching benefits.
