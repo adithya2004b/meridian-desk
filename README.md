@@ -222,11 +222,39 @@ orders delayed by more than five days.
 
 Email drafts are local files. The agent does not send emails.
 
+
+## Challenge 9: Context engineering and memory
+
+Run the agent with context-management and memory capabilities:
+
+```bash
+desk chat --tools
+```
+
+Challenge 9 adds:
+- A token budget breakdown for the system prompt, tool definitions,
+  conversation history and tool results.
+- Tool-result hygiene: truncate or paginate large results, and retain
+  full results outside the model context with a summary and handle.
+- Conversation compaction that preserves the goal, decisions, open items
+  and important identifiers.
+- On-demand tool discovery and loading instead of sending every tool
+  definition on every request.
+- A scratchpad for working notes that must survive compaction.
+- Per-customer long-term memory, with read, write and update operations.
+- Provider prompt-cache usage tracking, including cached input and
+  cache-write token counts.
+Customer memory is stored separately under out/customer_memory/.
+The optional --customer-id argument selects the customer context.
+Do not store secrets, credentials or sensitive personal information.
+
+Prompt caching is managed by the model provider. Desk records the
+provider-reported usage; it does not implement its own prompt cache.
+
 ## Tests
 ```bash
 pytest -q        # no network, no API cost
 ```
 
 ## Project docs
-```markdown
 `ARCHITECTURE.md` · `DECISIONS.md` · `NOTES.md` (experiments and Break It) · `ACTIVITY_LOG.md`

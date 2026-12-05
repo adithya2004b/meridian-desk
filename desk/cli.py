@@ -40,6 +40,8 @@ Rules:
 - Use calculate for arithmetic, prices, totals, and discounts.
 - Use search_policies for company policy questions. Reuse retrieved policy clauses
   unless additional policy information is genuinely needed.
+- Use read_customer_memory with a focused query when customer preferences or history matter.
+- Save durable facts only; never store secrets, credentials, payment details, or sensitive personal data.
 - Never invent information that should come from a tool.
 - If a tool returns an error, explain the problem honestly.
 - If an order is not found, tell the user gracefully.
@@ -101,6 +103,7 @@ def run_chat(
     settings,
     model: str,
     *,
+    customer_id: str = "default",
     pin_first: bool = False,
     rag: bool = False,
     tools: bool = False,
@@ -297,6 +300,7 @@ def run_chat(
                     client,
                     model,
                     to_send,
+                    customer_id=customer_id,
                 )
 
                 reply_text = result.text
@@ -317,6 +321,23 @@ def run_chat(
                             f"({arguments}) -> {step['result_chars']} chars "
                             f"| tokens: {step['input_tokens']} in/"
                             f"{step['output_tokens']} out",
+                            file=sys.stderr,
+                        )
+
+                if getattr(result, "budget_trace", ()):
+                    print("Context budget:", file=sys.stderr)
+
+                    for step in result.budget_trace:
+                        print(
+                            f"  [step {step['step']}] "
+                            f"system={step['system_prompt']} | "
+                            f"tools={step['tool_definitions']} | "
+                            f"history={step['conversation_history']} | "
+                            f"results={step['tool_results']} | "
+                            f"estimated={step['estimated_total']} | "
+                            f"provider input={step['provider_input_tokens']} | "
+                            f"cached input={step['cached_input_tokens']} | "
+                            f"cache write={step['cache_write_tokens']}",
                             file=sys.stderr,
                         )
 
@@ -437,6 +458,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_chat = sub.add_parser("chat", help="Interactive conversation (type /quit to exit)")
     p_chat.add_argument("--model", help="override DESK_MODEL for this session")
+    p_chat.add_argument("--customer-id", default="default", help="Customer memory namespace for tool chat.")
     chat_mode = p_chat.add_mutually_exclusive_group()
 
     chat_mode.add_argument(
@@ -538,6 +560,7 @@ def main(argv: list[str] | None = None) -> int:
         retrieval_method=args.retriever,
         rerank=args.rerank,
         debug=args.debug,
+        customer_id=args.customer_id,
     )
 
     return 1
